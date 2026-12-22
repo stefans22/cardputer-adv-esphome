@@ -77,10 +77,21 @@ script:
           transition_length: 0s
       - light.turn_off: status_led
       - delay: 300ms
+      # The codec stays powered in deep sleep. Switching it off in one go popped in the speaker, so ramp it down:
+      # DAC volume to 0 and mute first, then the DAC, then the analog part (ES8311 power-down order).
       - lambda: |-
-          // Codec and motion sensor stay powered in deep sleep; switch them to their lowest power modes.
-          const uint8_t codec_off[][2] = {{0x0D, 0xFC}, {0x0E, 0x6A}, {0x12, 0x02}, {0x00, 0x00}};
+          const uint8_t vol = 0x00, mute = 0x60;
+          id(codec).write_bytes(0x32, &vol, 1);   // DAC volume
+          id(codec).write_bytes(0x31, &mute, 1);  // DAC soft mute
+      - delay: 100ms
+      - lambda: |-
+          const uint8_t dac_off = 0x02;
+          id(codec).write_bytes(0x12, &dac_off, 1);  // DAC power down
+      - delay: 100ms
+      - lambda: |-
+          const uint8_t codec_off[][2] = {{0x0E, 0x6A}, {0x0D, 0xFC}, {0x00, 0x00}};  // ADC, analog, state machine
           for (const auto &r : codec_off) id(codec).write_bytes(r[0], &r[1], 1);
+          // The motion sensor stays powered as well; switch it to its lowest power mode.
           const uint8_t pwr_ctrl = 0x00, pwr_conf = 0x03;  // BMI270: sensors off, advanced power save
           id(imu).write_bytes(0x7D, &pwr_ctrl, 1);
           id(imu).write_bytes(0x7C, &pwr_conf, 1);
