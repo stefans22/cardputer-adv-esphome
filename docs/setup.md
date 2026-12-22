@@ -36,13 +36,17 @@ Options in `cardputer-remote.yaml` under `substitutions`:
 | `favorites_label` | Home Assistant label for up to 9 favorites (default `cardputer_favorite`) |
 | `search_label` | Home Assistant label for searchable entities (default `cardputer`) |
 | `backlight_timeout_s` | seconds until the display turns off |
+| `sleep_timeout_min` | deep sleep after this many minutes without input (`"0"` = never) |
 | `log_level` | `WARN` by default; `INFO` shows commands, `DEBUG` everything (for troubleshooting) |
 | `rewrite_stream_urls` | `"true"` if the device cannot reach Home Assistant's local URL (ADR 0007) |
 
 All settings live in this file. The device reports language and labels to Home Assistant through its "Settings"
 sensor, so the Home Assistant side needs no configuration of its own.
 
-**First flash over USB**, OTA from the Device Builder afterwards:
+**First flash over USB**, OTA from the Device Builder afterwards. A sleeping device cannot receive updates: turn on
+the "Stay awake" switch on the device page first (or press a key right before installing).
+
+**First flash:**
 
 1. In the Device Builder: Install > Manual download (factory format).
 2. Connect the Cardputer via USB-C, open <https://web.esphome.io> in Chrome or Edge and install the file.

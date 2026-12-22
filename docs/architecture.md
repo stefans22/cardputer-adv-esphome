@@ -20,6 +20,7 @@ esphome/                           exactly this content goes to /config/esphome
     favorites.yaml                 fixed favorites fallback (empty)
     audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, G0, emergency stop, LED
     media_player.yaml              mixer, media player, URL rewrite
+    sleep.yaml                     deep sleep: timeout, Ctrl + Esc, wake-up on keys and G0, Stay awake switch
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
@@ -45,6 +46,10 @@ All paths in the YAML files are relative to `esphome/`, so nothing collides with
   not connected (schematic), so only the keyboard and G0 could wake the device from deep sleep.
 - **Languages:** `ui::tr(en, de)` picks the text for the `language` substitution, set once at boot. The same value
   reaches Home Assistant through the "Settings" sensor and selects the status texts there.
+
+- **Deep sleep:** before sleeping the firmware stops audio, turns off backlight and LED, powers down the codec and
+  the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
+  pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
 
 ## Data flow between device and Home Assistant
 

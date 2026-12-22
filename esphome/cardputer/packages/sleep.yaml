@@ -1,0 +1,95 @@
+# Deep sleep after sleep_timeout_min minutes without input, or right away with Ctrl + Esc key.
+# Wakes on any key (TCA8418 interrupt on GPIO11, 3.3 kΩ pull-up on the board) or G0. Waking is a reboot:
+# Wi-Fi and the API take a few seconds, then Home Assistant resends everything (hello event).
+# The motion sensor cannot wake the device, its interrupt pins are not connected.
+esphome:
+  includes:
+    - <driver/gpio.h>
+    - <driver/rtc_io.h>
+    - <esp_sleep.h>
+  on_boot:
+    - priority: 900
+      then:
+        - lambda: |-
+            // release the backlight pin held low during deep sleep, so the LEDC output can drive it again
+            gpio_hold_dis(GPIO_NUM_38);
+            gpio_deep_sleep_hold_dis();
+
+# Wake-up pins are set in go_to_sleep: ESPHome cannot share the keyboard's interrupt pin with deep_sleep.
+deep_sleep:
+  id: deep_sleep_ctrl
+
+globals:
+  - id: ota_active
+    type: bool
+    initial_value: "false"
+
+ota:
+  - id: !extend ota_esphome
+    on_begin:
+      - globals.set:
+          id: ota_active
+          value: "true"
+    on_error:
+      - globals.set:
+          id: ota_active
+          value: "false"
+
+switch:
+  # Keep the device awake, e.g. before installing an update from the Device Builder
+  - platform: template
+    id: stay_awake
+    name: Stay awake
+    icon: mdi:sleep-off
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (${sleep_timeout_min} <= 0 || id(stay_awake).state || id(ota_active)) return;
+          auto &s = ui::state();
+          bool busy = (s.voice != ui::Voice::Idle && s.voice != ui::Voice::Error) ||
+                      id(mp_speaker).state == media_player::MEDIA_PLAYER_STATE_PLAYING;
+          if (busy) {
+            id(last_input) = millis();  // never sleep during playback or a voice request
+            return;
+          }
+          if (millis() - id(last_input) > ${sleep_timeout_min} * 60000UL) id(go_to_sleep).execute();
+
+script:
+  - id: go_to_sleep
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return id(ota_active);
+          then:
+            - script.stop: go_to_sleep
+      - logger.log:
+          level: WARN
+          format: "Going to deep sleep"
+      - script.execute: stop_all
+      - light.turn_off:
+          id: backlight
+          transition_length: 0s
+      - light.turn_off: status_led
+      - delay: 300ms
+      - lambda: |-
+          // Codec and motion sensor stay powered in deep sleep; switch them to their lowest power modes.
+          const uint8_t codec_off[][2] = {{0x0D, 0xFC}, {0x0E, 0x6A}, {0x12, 0x02}, {0x00, 0x00}};
+          for (const auto &r : codec_off) id(codec).write_bytes(r[0], &r[1], 1);
+          const uint8_t pwr_ctrl = 0x00, pwr_conf = 0x03;  // BMI270: sensors off, advanced power save
+          id(imu).write_bytes(0x7D, &pwr_ctrl, 1);
+          id(imu).write_bytes(0x7C, &pwr_conf, 1);
+          // GPIO38 (backlight) is no RTC pin and would float in deep sleep; hold it low
+          gpio_hold_en(GPIO_NUM_38);
+          gpio_deep_sleep_hold_en();
+          // Wake when the keyboard interrupt (GPIO11, active low) or G0 goes low
+          rtc_gpio_pullup_en(GPIO_NUM_0);
+          rtc_gpio_pulldown_dis(GPIO_NUM_0);
+          esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // keeps the pull-up on G0
+          esp_sleep_enable_ext1_wakeup((1ULL << GPIO_NUM_0) | (1ULL << GPIO_NUM_11), ESP_EXT1_WAKEUP_ANY_LOW);
+      - deep_sleep.enter: deep_sleep_ctrl

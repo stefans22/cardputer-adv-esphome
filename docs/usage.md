@@ -20,8 +20,16 @@ In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. 
 |---|---|
 | hold G0 | Assist tab, listen; releasing ends the recording. Playback pauses until the answer. |
 | Ctrl + Space | emergency stop: playback, spoken answer, speaker and microphone off |
+| Ctrl + Esc key (`` ` ``) | deep sleep now |
+| any key or G0 while asleep | wake up; Wi-Fi and Home Assistant take a few seconds, the key itself has no effect |
 | pick up or tap | display on (motion sensor) |
 | any key while the display is dark | only wakes the display (the key has no effect) |
+
+## Deep sleep
+
+After `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity the device goes to deep sleep,
+never during playback or a voice request. Motion only turns the display on; it neither wakes the device from deep
+sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sleep, e.g. for updates.
 
 ## LEDs
 

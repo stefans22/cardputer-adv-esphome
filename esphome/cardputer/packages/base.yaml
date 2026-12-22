@@ -22,6 +22,7 @@ api:
 
 ota:
   - platform: esphome
+    id: ota_esphome
     encryption: {}  # reuses the API key; needs less RAM than a password
 
 debug:

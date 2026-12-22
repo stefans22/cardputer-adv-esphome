@@ -172,6 +172,7 @@ script:
     then:
       - lambda: |-
           id(last_activity) = millis();  // keep the backlight on while talking or answering
+          id(last_input) = millis();
           id(screen).update();
 
 binary_sensor:
@@ -217,6 +218,7 @@ binary_sensor:
                 timeout: 1s
       - lambda: |-
           id(last_activity) = millis();
+          id(last_input) = millis();
           if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
           ui::state().ptt_start();
           id(screen).update();

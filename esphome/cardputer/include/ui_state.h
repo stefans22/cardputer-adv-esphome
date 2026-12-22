@@ -296,6 +296,7 @@ struct State {
   bool has_question = false;  // typed question for the assistant
   std::string question;
   bool stop_audio = false;    // emergency stop (Ctrl + Space)
+  bool sleep_requested = false;  // Ctrl + Esc key: deep sleep now
   bool active_entity_changed = false;  // detail view opened/closed, HA should send the state
 
   // ---------- Search ----------
@@ -453,6 +454,11 @@ struct State {
       stop_audio = true;
       voice = Voice::Idle;
       return true;
+    }
+    // Ctrl + the Esc key (` with or without Fn): sleep now
+    if ((mods & CTRL) && (in.key == Key::Escape || (in.key == Key::Char && in.ch == '`'))) {
+      sleep_requested = true;
+      return false;
     }
     if (in.key == Key::Tab) {  // Tab always switches tabs: Favorites, Search, Assist, Music
       static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music};

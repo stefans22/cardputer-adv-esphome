@@ -16,6 +16,7 @@
 | – | Media player for podcasts | done, headphones untested |
 | 4 | Typed questions for the conversation agent | done (Assist tab) |
 | 5 | Entity search with autocompletion | done |
+| – | Deep sleep with wake-up on keys | built, not yet tested on the device |
 | 6 | Switchable passive BLE proxy | postponed |
 
 ## Architecture decision records
@@ -29,5 +30,6 @@
 - [0007 Rewrite stream URLs to the IP of the HA connection](adr/0007-rewrite-stream-urls.md)
 - [0008 Controls with four tabs](adr/0008-controls.md)
 - [0009 Audio path without MCLK and without full duplex](adr/0009-audio-path.md)
+- [0010 Deep sleep with wake-up on keys](adr/0010-deep-sleep.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

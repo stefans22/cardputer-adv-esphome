@@ -188,6 +188,7 @@ automation:
     actions:
       - delay: 0.2  # merge state changes that arrive in quick succession
       - action: esphome.cardputer_remote_set_favorites
+        continue_on_error: true  # the device may be asleep
         data:
           items: >-
             {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
@@ -214,6 +215,7 @@ automation:
           action: remove
     actions:
       - action: esphome.cardputer_remote_set_players
+        continue_on_error: true  # the device may be asleep
         data:
           items: >-
             {%- set ns = namespace(out=[]) -%}
@@ -238,6 +240,7 @@ automation:
       - "{{ p is match('media_player\\.') }}"
     actions:
       - action: esphome.cardputer_remote_set_now_playing
+        continue_on_error: true  # the device may be asleep
         data:
           player: "{{ p }}"
           play_state: "{{ states(p) }}"
@@ -269,6 +272,7 @@ automation:
     actions:
       - delay: 1  # registry changes often come in bursts
       - action: esphome.cardputer_remote_set_entities
+        continue_on_error: true  # the device may be asleep
         data:
           items: >-
             {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
@@ -295,6 +299,7 @@ automation:
       - "{{ e is match('[a-z_]+\\.') }}"
     actions:
       - action: esphome.cardputer_remote_set_detail
+        continue_on_error: true  # the device may be asleep
         data:
           item: >-
             {%- from 'cardputer.jinja' import cardputer_item -%}

@@ -8,6 +8,7 @@ substitutions:
   favorites_label: cardputer_favorite  # HA label for up to 9 favorites
   search_label: cardputer       # HA label for searchable entities (favorites are included)
   backlight_timeout_s: "30"
+  sleep_timeout_min: "10"       # deep sleep after this many minutes without input; "0" = never
   log_level: WARN               # DEBUG or INFO for troubleshooting; lower levels also save flash and CPU
   # Rewrite media stream URLs to the IP Home Assistant connects from (ADR 0007). Only needed if the device
   # cannot reach Home Assistant's configured local URL, e.g. across VLANs.
@@ -25,3 +26,4 @@ packages:
   favorites: !include cardputer/packages/favorites.yaml
   audio: !include cardputer/packages/audio.yaml
   media_player: !include cardputer/packages/media_player.yaml
+  sleep: !include cardputer/packages/sleep.yaml

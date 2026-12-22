@@ -1,0 +1,24 @@
+# 0010 Deep sleep with wake-up on keys
+
+Status: proposed (not yet tested on the device)
+Date: 2026-12-22
+
+## Context
+Staying connected with Wi-Fi power save drains the battery in about two days. Deep sleep lowers the idle current to
+well below a milliamp but turns waking into a reboot of a few seconds.
+
+## Decision
+- Deep sleep after `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity; right away with
+  Ctrl + Esc key. Never during playback, a voice request or an OTA update; a "Stay awake" switch disables it.
+- Wake-up on any key and on G0 through ext1 (`ANY_LOW`) on GPIO11 and GPIO0, both RTC pins on the ESP32-S3. GPIO11 is
+  the TCA8418 interrupt with a 3.3 kΩ pull-up on the board; the keyboard controller stays powered in deep sleep.
+  The wake-up is set in a lambda because ESPHome cannot share the keyboard's interrupt pin with `deep_sleep`.
+- Before sleeping: stop audio, backlight and LED off, ES8311 and BMI270 into power-down via I²C, hold the backlight
+  pin (GPIO38, no RTC pin) low.
+- Motion only turns on the display; it cannot wake from deep sleep (interrupt pins not connected) and does not delay
+  sleep, so carrying the device in a pocket does not keep it awake.
+- Home Assistant actions to the device use `continue_on_error`, the device is offline while asleep.
+
+## Consequences
+The first key after sleeping only wakes the device. The display panel itself gets no sleep command; the actual
+sleep current is still to be measured.

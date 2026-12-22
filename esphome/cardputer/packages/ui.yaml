@@ -6,6 +6,9 @@ globals:
   - id: splash
     type: bool
     initial_value: "true"
+  - id: last_input  # last key, G0 or voice activity; the deep sleep timer counts from here (not from motion)
+    type: uint32_t
+    initial_value: "0"
 
 esphome:
   # Here rather than in the main file, so copying cardputer/ is enough for C++ changes
@@ -117,6 +120,7 @@ tca8418:
   on_key:
     - lambda: |-
         id(last_activity) = millis();
+        id(last_input) = millis();
         if (!id(backlight).current_values.is_on()) {
           id(backlight).turn_on().perform();  // the wake-up key is swallowed
           return;
@@ -142,6 +146,10 @@ tca8418:
         if (s.has_question) {
           s.has_question = false;
           id(ask_text).execute(s.question);
+        }
+        if (s.sleep_requested) {
+          s.sleep_requested = false;
+          id(go_to_sleep).execute();
         }
         if (s.stop_audio) {
           s.stop_audio = false;

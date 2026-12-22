@@ -293,6 +293,16 @@ int main() {
   w.handle(decode(k(6, 6), FN));
   assert(w.view == View::Assist && w.has_question && w.question == "zimmer" && w.input.empty());
 
+  // Ctrl + Esc key requests deep sleep, without leaving the view
+  State z;
+  z.mods = CTRL;
+  z.handle(decode(k(0, 0), CTRL));
+  assert(z.sleep_requested && z.view == View::Favorites);
+  z.sleep_requested = false;
+  z.mods = CTRL | FN;
+  z.handle(decode(k(0, 0), CTRL | FN));
+  assert(z.sleep_requested);
+
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");
   assert(domain_label("cover") == "Cover" && domain_label("weather") == "weather");
