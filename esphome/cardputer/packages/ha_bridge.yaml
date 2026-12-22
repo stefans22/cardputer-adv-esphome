@@ -1,0 +1,141 @@
+# Link to Home Assistant: HA sends lists and states via API actions,
+# the device sends commands to script.cardputer_command (homeassistant/packages/cardputer_remote.yaml).
+# Requires "Allow the device to perform Home Assistant actions" in the device's options in HA.
+api:
+  on_client_connected:
+    - lambda: |-
+        id(settings).publish_state("${language};${favorites_label};${search_label}");
+        id(active_player).publish_state(ui::state().active_player());
+        id(active_entity).publish_state(ui::state().active_entity());
+    # HA subscribes to actions shortly after connecting; ESPHome drops events sent earlier
+    - delay: 2s
+    - script.execute: ha_hello
+  actions:
+    # One entry "entity_id;name;icon;state;text;value" each, sorted by name, at most 9
+    - action: set_favorites
+      variables:
+        items: string[]
+      then:
+        - lambda: |-
+            ui::state().set_favorites(items);
+            id(screen).update();
+    # One entry "entity_id;name" each
+    - action: set_players
+      variables:
+        items: string[]
+      then:
+        - lambda: |-
+            auto &s = ui::state();
+            s.set_players(items);
+            if (s.player_changed) {
+              s.player_changed = false;
+              id(active_player).publish_state(s.active_player());
+            }
+            id(screen).update();
+    # Searchable entities, one entry "entity_id;name;domain" each
+    - action: set_entities
+      variables:
+        items: string[]
+      then:
+        - lambda: |-
+            ui::state().set_entities(items);
+            ESP_LOGI("ui", "%u entities for the search", (unsigned) ui::state().entities.size());
+            if (ui::state().view == ui::View::Search) id(screen).update();
+    # State of the entity opened from the search, same format as set_favorites
+    - action: set_detail
+      variables:
+        item: string
+      then:
+        - lambda: if (ui::state().set_detail(item)) id(screen).update();
+    - action: set_now_playing
+      variables:
+        player: string
+        play_state: string
+        title: string
+        artist: string
+        album: string
+        position: float
+        duration: float
+        volume: float
+      then:
+        - lambda: |-
+            ui::NowPlaying n{play_state, title, artist, album, position, duration, volume, millis()};
+            if (ui::state().set_now_playing(player, n) && ui::state().view == ui::View::Music) id(screen).update();
+
+interval:
+  # Keep asking until HA has sent the favorites (e.g. if actions are only allowed in HA later)
+  - interval: 20s
+    then:
+      - if:
+          condition:
+            lambda: return !ui::state().favorites_from_ha;
+          then:
+            - script.execute: ha_hello
+
+script:
+  # Typed question from the Assist tab to HA's default conversation agent; the answer goes to the history
+  - id: ask_text
+    mode: queued
+    parameters:
+      question: string
+    then:
+      - homeassistant.action:
+          action: conversation.process
+          data:
+            text: !lambda return question;
+          capture_response: true
+          on_success:
+            - lambda: |-
+                // HA wraps action responses as {"response": <response of conversation.process>}
+                const char *ans = response["response"]["response"]["speech"]["plain"]["speech"] | "";
+                auto &s = ui::state();
+                s.add_chat(false, *ans ? std::string(ans) : std::string(ui::tr("(no answer)", "(keine Antwort)")));
+                s.voice = ui::Voice::Idle;
+                id(screen).update();
+          on_error:
+            - lambda: |-
+                auto &s = ui::state();
+                s.add_chat(false, std::string(ui::tr("Error: ", "Fehler: ")) + error);
+                s.voice = ui::Voice::Error;
+                id(screen).update();
+  # HA answers with set_favorites, set_players, set_entities and set_now_playing
+  - id: ha_hello
+    then:
+      - if:
+          condition:
+            api.connected:
+          then:
+            - homeassistant.event:
+                event: esphome.cardputer_hello
+  - id: ha_cmd
+    mode: queued
+    max_runs: 10
+    parameters:
+      command: string
+      entity: string
+      value: float
+    then:
+      - homeassistant.action:
+          action: script.cardputer_command
+          data:
+            command: !lambda return command;
+            entity: !lambda return entity;
+            value: !lambda return to_string(value);
+
+text_sensor:
+  # Settings from cardputer-remote.yaml for the HA package: "language;favorites_label;search_label"
+  - platform: template
+    id: settings
+    name: Settings
+    icon: mdi:cog
+    entity_category: diagnostic
+  # HA sends the state of this entity via set_detail (opened from the search, else empty)
+  - platform: template
+    id: active_entity
+    name: Active entity
+    icon: mdi:magnify
+  # HA reads which player to send "now playing" for
+  - platform: template
+    id: active_player
+    name: Active player
+    icon: mdi:speaker

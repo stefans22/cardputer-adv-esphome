@@ -1,0 +1,25 @@
+# 0009 Audio path without MCLK and without full duplex
+
+Status: accepted
+Date: 2026-12-21
+
+## Context
+On the Adv, microphone and speaker share the ES8311 codec on one I²S bus without an MCLK line (M5Unified). The
+NS4150B amplifier has no control pin. Tests showed: the codec did not start, push-to-talk aborted, answers clipped,
+playback sounded distorted, and every playback start pops.
+
+## Decision
+- **32 bits per channel:** without MCLK the codec clocks from BCLK. At 16 bits (512 kHz) ESPHome's table has no
+  entry and the codec fails; 32 bits (1.024 MHz) works.
+- **No full duplex:** microphone and speaker never run at the same time. G0 pauses playback, waits until the mixer
+  inputs have stopped, stops the speaker and then starts the microphone. `full_duplex` would force both onto one
+  slot configuration (distorted sound) and costs RAM.
+- **End of recording:** `voice_assistant.stop` aborts the pipeline in Home Assistant. Releasing G0 therefore mutes the
+  microphone, and Home Assistant's voice activity detection ends the recording (about 1 s).
+- **Levels:** `mic_gain: 6DB`. The speaker component sets the codec to +32 dB at start, so the "Maximum volume"
+  entity (65 %) sets the level after boot.
+- **Battery over silence:** the speaker turns off 10 s after playback. Running it permanently would avoid pops but
+  keep the CPU awake.
+
+## Consequences
+A pop before every playback and when pressing G0 during playback. No stereo over headphones, the ES8311 has one DAC.

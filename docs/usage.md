@@ -1,0 +1,83 @@
+# Usage
+
+## Tabs and keyboard modes
+
+Four tabs sit on the left of the status bar as icons. **Tab** cycles through them, even with text in an input field.
+
+| Tab | Icon | Keyboard |
+|---|---|---|
+| Favorites (with the control view) | star | NAV |
+| Search | magnifier | abc |
+| Assist | robot, red while listening | abc |
+| Music | note | NAV |
+
+In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. A letter in NAV opens the search.
+**Esc** (Fn + `` ` ``) returns to the favorites, and so does Backspace on an empty input field.
+
+## Everywhere
+
+| Key | Action |
+|---|---|
+| hold G0 | Assist tab, listen; releasing ends the recording. Playback pauses until the answer. |
+| Ctrl + Space | emergency stop: playback, spoken answer, speaker and microphone off |
+| pick up or tap | display on (motion sensor) |
+| any key while the display is dark | only wakes the display (the key has no effect) |
+
+## LEDs
+
+- RGB LED on the ESP module: **red** (full brightness) while the microphone runs, **blue** (dimmed) while sound
+  plays, otherwise off.
+- Charge LED (hardware, not controlled by the firmware): yellow while charging, green when full.
+
+## Favorites
+
+| Key | Action |
+|---|---|
+| `1`–`9` | toggle favorite |
+| `;` `.` | selection up/down, pages after 5 entries |
+| `,` `/` | coarse −/+ on the selected favorite (light 10 %, heating 0.5 °C, volume 5 %, cover 10 %) |
+| Enter | open the control view |
+
+## Control view (from favorites or search)
+
+| Key | Action |
+|---|---|
+| `1`–`9`, `0` | set value to 10–90 % or 100 % (light, volume, cover, fan) |
+| `,` `/` | fine −/+ (1 %, heating 0.5 °C) |
+| `;` `.` | next/previous favorite (only when opened from favorites) |
+| Enter | toggle |
+| Esc, Backspace | back to favorites or to the search |
+
+## Search
+
+| Key | Action |
+|---|---|
+| typing | matches by name start, word start, substring; from 3 characters also by entity_id; the type (light, switch ...) is shown on the right |
+| Fn + `/` at the end | accept the grey suggestion |
+| Fn + `,` | text cursor left |
+| Fn + `;` `.` | select a match |
+| Enter | open the match in the control view |
+| Fn + Enter | send the search text to Assist |
+
+## Assist
+
+The input field is at the bottom; above it is one history of spoken and typed questions (grey, indented) and
+answers (white), at most 8 entries. Every question stands on its own; there is no conversation memory.
+
+| Key | Action |
+|---|---|
+| Enter | send the question to the conversation agent |
+| Fn + `,` `/` | text cursor left/right |
+| Fn + `;` `.` | earlier typed questions (the last 10, not kept across reboots) |
+| Fn + Shift + `;` `.` | scroll the history |
+
+## Music
+
+| Key | Action |
+|---|---|
+| Space | play/pause |
+| `,` `/` | previous/next track |
+| `;` `.` | louder/quieter |
+| `[` `]` | previous/next player, wrapping |
+| Enter | player picker (`;` `.` select, Enter accept, Esc close) |
+| Esc | back to favorites |

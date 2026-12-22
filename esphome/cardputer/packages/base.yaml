@@ -1,0 +1,43 @@
+# Board, network, API, OTA, diagnostics. Secrets only via secrets.yaml.
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 8MB
+  cpu_frequency: 160MHZ
+  framework:
+    type: esp-idf
+  # No psram: the Adv's ESP32-S3FN8 has none (ADR 0003).
+
+logger:
+  level: ${log_level}
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: light
+  fast_connect: true
+
+api:
+  encryption:
+    key: !secret cardputer_api_key
+
+ota:
+  - platform: esphome
+    encryption: {}  # reuses the API key; needs less RAM than a password
+
+debug:
+  update_interval: 30s
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+sensor:
+  - platform: debug
+    free:
+      name: Free heap
+    block:
+      name: Largest heap block
+  - platform: wifi_signal
+    id: wifi_rssi
+    name: Wi-Fi signal
+    update_interval: 60s

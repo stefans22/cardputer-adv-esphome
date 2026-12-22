@@ -1,0 +1,53 @@
+# Media player: the device as a player for HA and Music Assistant, meant for podcasts (docs/media-player.md).
+# Without PSRAM: MP3 at 64 kbit/s, 16 kHz mono, small buffer. The mixer puts media (spk_media) and the spoken
+# answers of voice_assistant (spk_announce, audio.yaml) on the speaker. Don't combine with a BLE proxy.
+
+# The media player would otherwise enable large TCP windows (over 64 KB). Without PSRAM they filled up while paused
+# (the stream keeps coming, nobody reads it): free heap dropped from 92 KB to 1.5 KB. The default window is enough.
+network:
+  enable_high_performance: false
+
+speaker:
+  - platform: mixer
+    id: mixer_spk
+    output_speaker: spk
+    num_channels: 1
+    source_speakers:
+      - id: spk_announce
+      - id: spk_media
+        timeout: 2s
+
+media_player:
+  - platform: speaker
+    id: mp_speaker
+    name: Player internal
+    internal: true  # HA only sees the front player below
+    buffer_size: 32000  # 4 s at 64 kbit/s; the default of 1 MB needs PSRAM
+    volume_initial: 0.6
+    announcement_pipeline:
+      speaker: spk_announce
+      format: MP3
+      bitrate: 64
+      sample_rate: 16000
+      num_channels: 1
+    media_pipeline:
+      speaker: spk_media
+      format: MP3
+      bitrate: 64
+      sample_rate: 16000
+      num_channels: 1
+
+  # Visible player: forwards everything to mp_speaker. With rewrite_stream_urls it rewrites stream URLs to the IP
+  # HA connects from (http, port kept or 8123), for networks where HA's local URL is unreachable (ADR 0007).
+  - platform: media_url_rewrite
+    id: mp
+    name: Player
+    target: mp_speaker
+    enabled: ${rewrite_stream_urls}
+    port: 8123
+
+external_components:
+  - source:
+      type: local
+      path: cardputer/components
+    components: [media_url_rewrite]

@@ -1,0 +1,233 @@
+# Display and input: logic in include/ui_state.h, layout in include/ui_draw.h, wiring only here.
+globals:
+  - id: last_activity
+    type: uint32_t
+    initial_value: "0"
+  - id: splash
+    type: bool
+    initial_value: "true"
+
+esphome:
+  # Here rather than in the main file, so copying cardputer/ is enough for C++ changes
+  includes:
+    - cardputer/include/ui_state.h
+    - cardputer/include/ui_draw.h
+  on_boot:
+    - priority: 800
+      then:
+        - lambda: ui::set_language("${language}");
+    # Draw a frame first, then turn on the backlight; otherwise the display briefly shows noise.
+    - priority: -100
+      then:
+        - component.update: screen
+        - light.turn_on: backlight
+        - lambda: id(last_activity) = millis();
+        - delay: 2s
+        - globals.set:
+            id: splash
+            value: "false"
+        - component.update: screen
+
+font:
+  - id: font_small
+    file: gfonts://Roboto
+    size: 12
+    bpp: 4  # anti-aliasing (16 grey levels); costs flash, not RAM
+    glyphs: &glyphs " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~äöüÄÖÜß°·–„“éèêàáâçñ"
+  - id: font_normal
+    file: gfonts://Roboto
+    size: 16
+    bpp: 4
+    glyphs: *glyphs
+  - id: font_big
+    file: gfonts://Roboto
+    size: 30
+    bpp: 4
+    glyphs: "0123456789,.-% °C"
+  # MDI subset; must match the ICONS table in include/ui_state.h
+  - id: font_icons
+    file:
+      type: web
+      url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 16
+    bpp: 4
+    glyphs:
+      - "\U000F0335"  # lightbulb
+      - "\U000F0769"  # ceiling-light
+      - "\U000F06B5"  # lamp
+      - "\U000F08DD"  # floor-lamp
+      - "\U000F1051"  # led-strip-variant
+      - "\U000F050F"  # thermometer
+      - "\U000F0438"  # radiator
+      - "\U000F1A45"  # heat-wave
+      - "\U000F075A"  # music
+      - "\U000F04C3"  # speaker
+      - "\U000F0D38"  # speaker-multiple
+      - "\U000F0502"  # television
+      - "\U000F033E"  # lock
+      - "\U000F033F"  # lock-open
+      - "\U000F0FC6"  # lock-open-variant
+      - "\U000F0425"  # power
+      - "\U000F0210"  # fan
+      - "\U000F111C"  # window-shutter
+      - "\U000F00AC"  # blinds
+      - "\U000F05B1"  # window-open
+      - "\U000F081A"  # door
+      - "\U000F06D9"  # garage
+      - "\U000F02DC"  # home
+      - "\U000F0521"  # toggle-switch
+      - "\U000F0241"  # flash
+      - "\U000F070D"  # robot-vacuum
+      - "\U000F058C"  # water
+      - "\U000F0D91"  # motion-sensor
+      - "\U000F03D8"  # palette
+      - "\U000F0BC2"  # script-text
+      - "\U000F12A8"  # gesture-tap-button
+      - "\U000F04CE"  # star
+      - "\U000F040A"  # play
+      - "\U000F03E4"  # pause
+      - "\U000F04AD"  # skip-next
+      - "\U000F04AE"  # skip-previous
+      - "\U000F057E"  # volume-high
+      - "\U000F0141"  # chevron-left
+      - "\U000F0142"  # chevron-right
+      - "\U000F036C"  # microphone
+      - "\U000F167A"  # robot-outline
+      - "\U000F05D6"  # alert-circle-outline
+      - "\U000F0349"  # magnify
+
+color:
+  - id: c_bar
+    hex: "202830"
+  - id: c_accent
+    hex: "3D8BFD"
+  - id: c_text
+    hex: "FFFFFF"
+  - id: c_dim
+    hex: "8A939C"
+
+light:
+  # Turning the backlight on from Home Assistant restarts the timeout; otherwise it went off right away
+  - id: !extend backlight
+    on_turn_on:
+      - lambda: id(last_activity) = millis();
+
+tca8418:
+  id: keypad
+  on_key:
+    - lambda: |-
+        id(last_activity) = millis();
+        if (!id(backlight).current_values.is_on()) {
+          id(backlight).turn_on().perform();  // the wake-up key is swallowed
+          return;
+        }
+        auto &s = ui::state();
+        ui::Input in = ui::decode(x, s.mods);
+        bool changed = s.handle(in);
+        ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
+                 s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+        ui::Command c;
+        if (s.take_command(c)) {
+          ESP_LOGI("ui", "Command %s %s %.0f", c.command.c_str(), c.entity.c_str(), c.value);
+          id(ha_cmd).execute(c.command, c.entity, c.value);
+        }
+        if (s.player_changed) {
+          s.player_changed = false;
+          id(active_player).publish_state(s.active_player());
+        }
+        if (s.active_entity_changed) {
+          s.active_entity_changed = false;
+          id(active_entity).publish_state(s.active_entity());
+        }
+        if (s.has_question) {
+          s.has_question = false;
+          id(ask_text).execute(s.question);
+        }
+        if (s.stop_audio) {
+          s.stop_audio = false;
+          ESP_LOGI("ui", "Emergency stop");
+          id(stop_all).execute();
+        }
+        if (changed) id(screen).update();
+
+binary_sensor:
+  # Picking up or tapping wakes the display and restarts the timeout (no key needed)
+  - platform: motion
+    motion_id: imu
+    type: moving
+    id: picked_up
+    internal: true
+    threshold: 0.1  # change in acceleration in g; raise it if bumps on the table wake the display
+    on_press:
+      - lambda: |-
+          id(last_activity) = millis();
+          if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
+  # Modifiers as pressed/released; position in the TCA8418 matrix (row, column).
+  - platform: tca8418
+    id: key_fn
+    row: 0
+    col: 2
+    internal: true
+    on_state: [lambda: "ui::state().set_mod(ui::FN, x);"]
+  - platform: tca8418
+    id: key_shift
+    row: 0
+    col: 6
+    internal: true
+    on_state: [lambda: "ui::state().set_mod(ui::SHIFT, x);"]
+  - platform: tca8418
+    id: key_ctrl
+    row: 0
+    col: 3
+    internal: true
+    on_state: [lambda: "ui::state().set_mod(ui::CTRL, x);"]
+  - platform: tca8418
+    id: key_opt
+    row: 0
+    col: 7
+    internal: true
+    on_state: [lambda: "ui::state().set_mod(ui::OPT, x);"]
+  - platform: tca8418
+    id: key_alt
+    row: 1
+    col: 3
+    internal: true
+    on_state: [lambda: "ui::state().set_mod(ui::ALT, x);"]
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(backlight).current_values.is_on() &&
+              millis() - id(last_activity) > ${backlight_timeout_s} * 1000UL) {
+            id(backlight).turn_off().perform();
+          }
+  - interval: 30s
+    then:
+      - component.update: screen  # refresh clock, Wi-Fi and battery
+  - interval: 1s
+    then:
+      - if:  # progress bar in the music view
+          condition:
+            lambda: |-
+              auto &s = ui::state();
+              return s.view == ui::View::Music && s.np.state == "playing" && id(backlight).current_values.is_on();
+          then:
+            - component.update: screen
+
+display:
+  - id: !extend screen  # extends the display from hw_cardputer_adv.yaml; layout in include/ui_draw.h
+    lambda: |-
+      if (id(splash)) {  // splash screen
+        it.fill(Color::BLACK);
+        it.print(it.get_width() / 2, 50, id(font_normal), id(c_accent), TextAlign::CENTER, "${friendly_name}");
+        it.print(it.get_width() / 2, 75, id(font_small), id(c_dim), TextAlign::CENTER, "Home · Music Assistant");
+        return;
+      }
+      ui::Theme theme{id(font_small), id(font_normal), id(font_big), id(font_icons),
+                      id(c_bar), id(c_accent), id(c_text), id(c_dim)};
+      auto now = id(ha_time).now();
+      ui::Status status{now.is_valid(), now, id(battery_level).has_state(), id(battery_level).state,
+                        id(wifi_rssi).has_state() ? id(wifi_rssi).state : -100.0f,
+                        wifi::global_wifi_component->is_connected()};
+      ui::draw(it, ui::state(), theme, status, millis());

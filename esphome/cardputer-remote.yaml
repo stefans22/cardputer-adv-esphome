@@ -1,0 +1,27 @@
+# M5Stack Cardputer-Adv as a remote for Home Assistant and Music Assistant.
+# Copy this file and the cardputer/ folder to /config/esphome (see docs/setup.md).
+substitutions:
+  name: cardputer-remote
+  friendly_name: Cardputer Remote
+  # All settings live here; the device reports language and labels to Home Assistant (sensor "Settings").
+  language: en                  # texts on the device and status texts from HA: en or de
+  favorites_label: cardputer_favorite  # HA label for up to 9 favorites
+  search_label: cardputer       # HA label for searchable entities (favorites are included)
+  backlight_timeout_s: "30"
+  log_level: WARN               # DEBUG or INFO for troubleshooting; lower levels also save flash and CPU
+  # Rewrite media stream URLs to the IP Home Assistant connects from (ADR 0007). Only needed if the device
+  # cannot reach Home Assistant's configured local URL, e.g. across VLANs.
+  rewrite_stream_urls: "false"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+packages:
+  base: !include cardputer/packages/base.yaml
+  hw: !include cardputer/packages/hw_cardputer_adv.yaml
+  ui: !include cardputer/packages/ui.yaml
+  ha_bridge: !include cardputer/packages/ha_bridge.yaml
+  favorites: !include cardputer/packages/favorites.yaml
+  audio: !include cardputer/packages/audio.yaml
+  media_player: !include cardputer/packages/media_player.yaml

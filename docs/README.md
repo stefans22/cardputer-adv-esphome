@@ -1,0 +1,33 @@
+# Documentation
+
+- [Setup](setup.md): development environment, device, Home Assistant, Music Assistant, updating
+- [Usage](usage.md): tabs and all keys
+- [Architecture](architecture.md): files, data flow between device and Home Assistant, audio, memory
+- [Media player](media-player.md): podcasts on the device, memory limits, network notes
+- [Development log](development-log.md): what came up while building and testing each stage, and how it was solved
+
+## Status
+
+| Stage | Content | Status |
+|---|---|---|
+| 1 | Base: board, display, keyboard, NAV/abc modes | done |
+| 2 | Favorites dashboard and music control | done |
+| 3 | Push-to-talk | done |
+| – | Media player for podcasts | done, headphones untested |
+| 4 | Typed questions for the conversation agent | done (Assist tab) |
+| 5 | Entity search with autocompletion | done |
+| 6 | Switchable passive BLE proxy | postponed |
+
+## Architecture decision records
+
+- [0001 ESPHome with esp-idf and a display lambda](adr/0001-esphome-esp-idf-display-lambda.md)
+- [0002 Flash and manage in Home Assistant](adr/0002-flash-in-home-assistant.md)
+- [0003 Firmware without PSRAM](adr/0003-no-psram.md)
+- [0004 Decode the keyboard in C++](adr/0004-keyboard-in-cpp.md)
+- [0005 Nix flake as development environment](adr/0005-nix-flake.md)
+- [0006 Interface between device and Home Assistant](adr/0006-ha-interface.md)
+- [0007 Rewrite stream URLs to the IP of the HA connection](adr/0007-rewrite-stream-urls.md)
+- [0008 Controls with four tabs](adr/0008-controls.md)
+- [0009 Audio path without MCLK and without full duplex](adr/0009-audio-path.md)
+
+New ADRs: next number, template [adr/template.md](adr/template.md).

@@ -1,0 +1,231 @@
+# Audio of the Cardputer-Adv and push-to-talk (ADR 0009).
+# ES8311 on I²C 0x18, I²S without MCLK (the codec derives it from BCLK), analog MEMS microphone on the codec ADC.
+# The NS4150B amplifier has no control pin; plugging in headphones turns it off.
+# Pins and codec settings from M5Stack's docs and M5Unified (Cardputer ADV).
+i2s_audio:
+  - id: i2s_bus
+    i2s_bclk_pin: GPIO41
+    i2s_lrclk_pin: GPIO43
+    # Microphone and speaker share the bus but never run at the same time: G0 stops the speaker before the
+    # microphone starts. full_duplex would work too, but costs RAM and forces both onto one slot configuration.
+
+audio_dac:
+  - platform: es8311
+    id: codec
+    # 32 bits per channel: without MCLK the codec clocks from BCLK. At 16 bits that is 512 kHz, which ESPHome's
+    # ES8311 table lacks (the codec fails, the microphone delivers zeros). 32 bits = 1.024 MHz is supported.
+    bits_per_sample: 32bit
+    sample_rate: 16000
+    use_mclk: false
+    mic_gain: 6DB  # 18DB clipped (speech -2 dBFS, silence -43 dBFS); raise if too quiet
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_bus
+    i2s_din_pin: GPIO46
+    adc_type: external
+    sample_rate: 16000
+    bits_per_sample: 32bit
+    channel: left  # the codec puts the same mono signal on both channels
+    on_data:
+      # peak level for diagnostics, reported when G0 is released
+      - lambda: |-
+          const int32_t *smp = reinterpret_cast<const int32_t *>(x.data());  // the top 16 bits count
+          for (size_t i = 0; i < x.size() / 4; i++) {
+            int v = smp[i] >> 16;
+            if (v < 0) v = -v;
+            if (v > id(mic_peak)) id(mic_peak) = v;
+          }
+
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: i2s_bus
+    i2s_dout_pin: GPIO42
+    dac_type: external
+    audio_dac: codec
+    sample_rate: 16000
+    bits_per_sample: 32bit
+    channel: mono
+    # Every start of the I²S bus pops in the amplifier (no control pin to mute it). Running all the time would be
+    # silent but keeps the CPU awake; battery life wins. Stopping 10 s after playback pops once per playback,
+    # not on short gaps. The default of 500ms stopped in the middle of answers.
+    timeout: 10s
+
+voice_assistant:
+  id: va
+  microphone: mic
+  # The answer streams over the API, not via URL, so the device never needs to reach HA over HTTP(S)
+  speaker: spk_announce
+  on_listening:
+    - lambda: ui::state().voice = ui::Voice::Listening;
+    - script.execute: ptt_redraw
+  on_stt_vad_end:
+    - lambda: ui::state().ptt_stop();
+    - script.execute: ptt_redraw
+  on_stt_end:
+    - lambda: |-
+        ui::state().add_chat(true, x);
+        ui::state().voice = ui::Voice::Thinking;
+    - script.execute: ptt_redraw
+  on_tts_start:
+    - lambda: |-
+        ui::state().add_chat(false, x);
+        ui::state().voice = ui::Voice::Replying;
+    - script.execute: ptt_redraw
+  on_end:
+    - lambda: |-
+        auto &s = ui::state();
+        if (s.voice != ui::Voice::Error) s.voice = ui::Voice::Idle;
+    - script.execute: ptt_redraw
+    - script.execute: ptt_resume
+  on_error:
+    - lambda: |-
+        ESP_LOGW("ptt", "Error %s: %s", code.c_str(), message.c_str());
+        auto &s = ui::state();
+        s.voice = ui::Voice::Error;
+        s.add_chat(false, std::string(ui::tr("Error: ", "Fehler: ")) + message);
+    - script.execute: ptt_redraw
+
+number:
+  # Base level of the codec; the media player controls the normal volume. ES8311: 75 % = 0 dB, about 1.3 dB per
+  # percentage point. 0 dB clipped the speaker in tests, 65 % works well.
+  - platform: template
+    id: spk_volume
+    name: Maximum volume
+    entity_category: config  # a setting, shown under "Configuration" in HA
+    icon: mdi:volume-high
+    min_value: 0
+    max_value: 75
+    step: 1
+    unit_of_measurement: "%"
+    initial_value: 65
+    restore_value: true
+    optimistic: true
+    set_action:
+      - lambda: id(spk).set_volume(x / 100.0f);
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: id(spk).set_volume(id(spk_volume).state / 100.0f);  // the speaker starts at 100 % = +32 dB
+
+# Status LED: red while the microphone runs, blue while sound plays (not green, that is the charge LED)
+interval:
+  - interval: 200ms
+    then:
+      - lambda: |-
+          int want = id(mic).is_running() ? 1 : (id(spk_announce).is_running() || id(spk_media).is_running()) ? 2 : 0;
+          if (want == id(led_mode)) return;
+          id(led_mode) = want;
+          if (want == 0) {
+            id(status_led).turn_off().perform();
+            return;
+          }
+          auto call = id(status_led).turn_on();
+          call.set_rgb(want == 1 ? 1.0f : 0.0f, 0.0f, want == 2 ? 1.0f : 0.0f);
+          call.set_brightness(want == 1 ? 1.0f : 0.3f);  // microphone at full brightness, sound dimmed
+          call.perform();
+
+globals:
+  - id: led_mode  # 0 off, 1 microphone, 2 sound output
+    type: int
+    initial_value: "0"
+  - id: paused_for_ptt
+    type: bool
+    initial_value: "false"
+  - id: mic_peak
+    type: int
+    initial_value: "0"
+
+sensor:
+  # Loudest point of the last recording: about -90 dBFS = silence, -30 to -10 = good, 0 = clipping
+  - platform: template
+    id: mic_level
+    name: Microphone level
+    unit_of_measurement: dBFS
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+
+script:
+  # Emergency stop (Ctrl + Space): playback, spoken answer, speaker and microphone off
+  - id: stop_all
+    then:
+      - lambda: id(paused_for_ptt) = false;
+      - voice_assistant.stop:
+      - media_player.stop: mp_speaker
+      - microphone.stop_capture: mic
+      - speaker.stop: spk
+  # Resume the paused playback after the voice request
+  - id: ptt_resume
+    then:
+      - if:
+          condition:
+            lambda: return id(paused_for_ptt);
+          then:
+            - lambda: id(paused_for_ptt) = false;
+            - media_player.play: mp_speaker
+  - id: ptt_redraw
+    then:
+      - lambda: |-
+          id(last_activity) = millis();  // keep the backlight on while talking or answering
+          id(screen).update();
+
+binary_sensor:
+  # G0: held at power-on = download mode, afterwards free as the talk key
+  - platform: gpio
+    id: key_ptt
+    name: Talk key
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on: 30ms
+    on_press:
+      # Pause playback for the voice request (media player from media_player.yaml)
+      - if:
+          condition:
+            lambda: return id(mp_speaker).state == media_player::MEDIA_PLAYER_STATE_PLAYING;
+          then:
+            - lambda: id(paused_for_ptt) = true;
+            - media_player.pause: mp_speaker
+      # Free the speaker, otherwise the microphone cannot start on the shared bus. Empty the mixer inputs first,
+      # or the mixer restarts the speaker with what is left in its buffer.
+      - if:
+          condition:
+            not:
+              speaker.is_stopped: spk
+          then:
+            - speaker.stop: spk_media
+            - speaker.stop: spk_announce
+            # The mixer inputs stop asynchronously; stopping the speaker earlier let the mixer restart it
+            - wait_until:
+                condition:
+                  and:
+                    - speaker.is_stopped: spk_media
+                    - speaker.is_stopped: spk_announce
+                timeout: 1s
+            - speaker.stop: spk
+            - wait_until:
+                condition:
+                  speaker.is_stopped: spk
+                timeout: 1s
+      - lambda: |-
+          id(last_activity) = millis();
+          if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
+          ui::state().ptt_start();
+          id(screen).update();
+      - microphone.unmute: mic
+      - voice_assistant.start:
+    # voice_assistant.stop would abort the pipeline instead of finishing the audio (ESPHome 2026.11 sends no end of
+    # audio). Mute the microphone instead: HA hears silence and ends the recording via VAD.
+    on_release:
+      - lambda: |-
+          id(mic_level).publish_state(id(mic_peak) > 0 ? 20.0f * log10f(id(mic_peak) / 32768.0f) : -96.0f);
+          id(mic_peak) = 0;
+      - microphone.mute: mic

@@ -1,0 +1,18 @@
+# ===== CONFIGURATION: fixed favorites fallback =====
+# Only used until Home Assistant has sent its list (favorites label, see homeassistant/custom_templates).
+# One entry "entity_id;name;icon" each (icon without "mdi:", see ICONS in include/ui_state.h), at most 9.
+globals:
+  - id: favorites_fallback
+    type: std::vector<std::string>
+    # Empty = no fixed list. Example:
+    #   initial_value: >-
+    #     {"light.living_room;Living room;lightbulb",
+    #      "climate.bathroom;Bathroom heating;thermometer"}
+    initial_value: "std::vector<std::string>()"
+# ===== END OF CONFIGURATION =====
+
+esphome:
+  on_boot:
+    - priority: 800
+      then:
+        - lambda: ui::state().set_favorites(id(favorites_fallback), false);

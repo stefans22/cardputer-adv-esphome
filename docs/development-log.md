@@ -1,0 +1,54 @@
+# Development log
+
+Findings from building and testing each stage on the device, with ESPHome 2026.11.
+
+## Stage 1: base
+
+- The display showed noise before the first frame. The backlight now starts off and turns on after the first draw.
+- The first build used `MAX_INPUT` as a member name, which clashes with a macro from `limits.h`.
+- Free heap: 246 KB.
+
+## Stage 2: favorites and music
+
+- No lists arrived until "Allow the device to perform Home Assistant actions" was enabled. Events sent right after
+  connecting were dropped as well, because HA subscribes to actions a moment later; the hello event is now delayed
+  and repeated every 20 s until favorites arrive.
+- Requests from testing: digits set the value in the control view, arrows fine-tune; Backspace on an empty field
+  goes back; a tab bar shows where you are.
+- Free heap: 243 KB.
+
+## Stage 3: push-to-talk
+
+- `voice_assistant.stop` reaches HA as an abort, not as "audio finished". Releasing G0 now mutes the microphone and
+  HA's voice activity detection ends the recording.
+- The microphone delivered only zeros: without MCLK the ES8311 clocks from BCLK, and ESPHome's coefficient table
+  has no entry for 512 kHz (16 bits). 32 bits per channel (1.024 MHz) works.
+- With 18 dB microphone gain speech clipped at −2 dBFS; 6 dB works.
+- Answers sounded distorted: the speaker component sets the codec to 100 % (+32 dB) at start. A "Maximum volume"
+  entity sets 65 % after boot.
+- The speaker stopped in the middle of answers with its default 500 ms timeout.
+
+## Media player
+
+- Home Assistant's local URL was unreachable from the device's network and could not be changed, which led to the
+  optional URL rewrite (ADR 0007). Music Assistant sends its own stream server address with a different port, so
+  the rewrite keeps the port.
+- `SpeakerMediaPlayer` is `final`; the rewrite is a front player instead of a subclass. It first showed
+  "unavailable" because it published no initial state.
+- Pausing a stream drained the heap to 1.5 KB through large TCP windows; they are off now.
+- Push-to-talk during playback: the microphone cannot start while the speaker runs. `full_duplex` worked but
+  distorted playback (shared slot configuration). Now G0 pauses, waits for the mixer inputs to stop, stops the
+  speaker, then listens.
+- Starting the I²S bus pops because the amplifier has no mute pin; battery life was preferred over a permanently
+  running bus.
+
+## Controls, text mode and search (stages 4 and 5)
+
+- Four tabs replaced separate views; Tab always switches tabs (ADR 0008).
+- `conversation.process` responses arrive wrapped in a `response` field.
+- The search matches by name start, word start, substring and, from 3 characters, entity_id.
+
+## Polish
+
+- Fonts without anti-aliasing looked jagged; 4 bits per pixel costs about 10 KB of flash.
+- The BMI270's interrupt pins are not connected, so motion can turn on the display but not wake from deep sleep.

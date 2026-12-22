@@ -1,0 +1,85 @@
+# Architecture
+
+## Files
+
+```
+flake.nix                          development environment (nix develop)
+scripts/check.sh                   local checks: host tests, HA template test, yamllint, esphome config [--compile]
+tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
+tests/test_url_rewrite.cpp         host test: stream URL rewrite
+tests/test_ha_templates.py         renders the Jinja templates of the HA package with test data (en and de)
+esphome/                           exactly this content goes to /config/esphome
+  cardputer-remote.yaml            main file: options (substitutions) and packages
+  secrets.yaml.example             template; secrets.yaml is git-ignored
+  cardputer/packages/
+    base.yaml                      board (esp-idf, 8 MB, no PSRAM), Wi-Fi, API, OTA, heap sensors, time
+    hw_cardputer_adv.yaml          SPI, I²C, display, TCA8418, BMI270, backlight, RGB LED, battery
+    ui.yaml                        C++ includes, fonts, icons, colors, key wiring, timeouts, display lambda
+    ha_bridge.yaml                 API actions from HA, commands and questions to HA, sensors for HA
+    favorites.yaml                 fixed favorites fallback (empty)
+    audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, G0, emergency stop, LED
+    media_player.yaml              mixer, media player, URL rewrite
+  cardputer/include/
+    ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
+    ui_draw.h                      layout of all views (240 × 135 px)
+  cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
+homeassistant/packages/cardputer_remote.yaml     template sensors, script cardputer_command, automations
+homeassistant/custom_templates/cardputer.jinja   macro for entries "entity_id;name;icon;state;text;value"
+docs/                              documentation and ADRs
+```
+
+All paths in the YAML files are relative to `esphome/`, so nothing collides with other devices in
+`/config/esphome`. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
+
+## Firmware
+
+- **Input:** `tca8418.on_key` delivers the key number, `ui::decode` turns it into a character or special key
+  (modifiers arrive as binary sensors). `ui::State::handle` updates the state and leaves outputs
+  (`take_command`, `has_question`, `player_changed`, `active_entity_changed`, `stop_audio`) that the lambda in
+  `ui.yaml` collects and hands to scripts.
+- **Display:** `update_interval: never`; redrawn after keys, after data from HA, every 30 s (clock) and every second
+  in the music view during playback. The lambda gathers fonts, colors and status values and calls `ui::draw`.
+  Fonts use 4 bits per pixel (anti-aliasing); text on grey areas passes that background color.
+- **Motion:** the BMI270 (I²C 0x69) is polled every 100 ms; movement turns the display on. Its interrupt pins are
+  not connected (schematic), so only the keyboard and G0 could wake the device from deep sleep.
+- **Languages:** `ui::tr(en, de)` picks the text for the `language` substitution, set once at boot. The same value
+  reaches Home Assistant through the "Settings" sensor and selects the status texts there.
+
+## Data flow between device and Home Assistant
+
+| Direction | Way | Content |
+|---|---|---|
+| device → HA | event `esphome.cardputer_hello` | on connect, and every 20 s until favorites arrive |
+| HA → device | action `set_favorites` | up to 9 entries with state, resent on every change |
+| HA → device | action `set_players` | all Music Assistant players |
+| HA → device | action `set_now_playing` | title, position, volume of the active player |
+| HA → device | action `set_entities` | searchable entities (search label + favorites) |
+| HA → device | action `set_detail` | state of the entity opened from the search |
+| device → HA | sensor "Active player" | which player is shown |
+| device → HA | sensor "Active entity" | which entity from the search is open |
+| device → HA | sensor "Settings" | language and label names from `cardputer-remote.yaml` |
+| device → HA | `script.cardputer_command` | toggle, step, nudge, set, play_pause, next, previous |
+| device → HA | `conversation.process` | typed question; the answer comes back as the action's response |
+| both | voice_assistant | push-to-talk; audio and answer stream over the API |
+| HA/MA → device | media player | stream URL, optionally rewritten to `http://<HA IP>:<port>` |
+
+Template sensors in HA act as change detectors: their attribute `signature` changes with every relevant state and
+triggers the matching automation.
+
+## Audio
+
+ES8311 without MCLK on one I²S bus, 16 kHz, 32 bits per channel; microphone and speaker never run at the same time
+(ADR 0009). The mixer puts media and spoken answers on the speaker. G0 pauses playback, empties the mixer inputs,
+stops the speaker and then starts voice_assistant.
+
+## Memory (no PSRAM)
+
+| State | Free heap |
+|---|---|
+| base firmware, idle | 246 KB |
+| with media player, idle | 223 KB |
+| spoken answer | 189 KB |
+| playback | 91 KB (largest block 36 KB) |
+| paused during push-to-talk | 75 KB |
+
+Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.

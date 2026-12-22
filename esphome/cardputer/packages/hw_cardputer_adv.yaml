@@ -1,0 +1,97 @@
+# Hardware of the M5Stack Cardputer-Adv (not the original Cardputer!).
+# Pins from M5Stack's Cardputer-Adv documentation and schematic.
+spi:
+  clk_pin: GPIO36
+  mosi_pin: GPIO35
+
+i2c:
+  sda: GPIO8
+  scl: GPIO9
+  frequency: 400kHz
+
+output:
+  - platform: ledc
+    id: backlight_out
+    pin: GPIO38
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Display backlight
+    output: backlight_out
+    restore_mode: ALWAYS_OFF  # on_boot turns it on once the first frame is drawn
+    default_transition_length: 200ms
+  # RGB LED (WS2812) on the Stamp-S3A, driven from audio.yaml. The yellow/green charge LED is separate hardware.
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    internal: true
+    pin: GPIO21
+    num_leds: 1
+    chipset: WS2812
+    rgb_order: GRB
+    use_psram: false
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+
+display:
+  # ST7789V2, 1.14", 240 x 135.
+  - platform: mipi_spi
+    id: screen
+    model: ST7789V
+    cs_pin: GPIO37
+    dc_pin: GPIO34
+    reset_pin: GPIO33
+    invert_colors: true
+    dimensions:
+      width: 135
+      height: 240
+      offset_width: 52
+      offset_height: 40
+    rotation: 90
+    update_interval: never
+
+# Keyboard: TCA8418, wired as 7 rows x 8 columns; characters are decoded in ui_state.h.
+tca8418:
+  id: keypad
+  rows: 7
+  columns: 8
+  gpi_events: false
+  interrupt_pin:
+    number: GPIO11
+    mode: INPUT_PULLUP
+
+# BMI270 motion sensor on the shared I²C bus, address 0x69 (schematic). INT1/INT2 are not connected,
+# so it is polled and cannot wake the device from deep sleep.
+motion:
+  - platform: bmi270
+    id: imu
+    address: 0x69
+    update_interval: 100ms  # recommended for motion detection; one short I²C read
+
+sensor:
+  # Battery via a voltage divider on GPIO10.
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: GPIO10
+    attenuation: 12db
+    update_interval: 60s
+    filters:
+      - multiply: 2.0
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 1
+  - platform: copy
+    id: battery_level
+    source_id: battery_voltage
+    name: Battery level
+    unit_of_measurement: "%"
+    device_class: battery
+    accuracy_decimals: 0
+    filters:
+      - calibrate_linear:
+          - 3.3 -> 0
+          - 4.15 -> 100
+      - clamp:
+          min_value: 0
+          max_value: 100

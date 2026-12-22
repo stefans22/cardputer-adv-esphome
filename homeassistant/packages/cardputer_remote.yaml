@@ -1,0 +1,301 @@
+# Home Assistant side of the Cardputer remote (see docs/setup.md and docs/architecture.md).
+# Needs custom_templates/cardputer.jinja in /config/custom_templates/.
+# Language and label names come from the device (sensor "Settings", set in cardputer-remote.yaml).
+# Include by copying to /config/packages/ and adding to configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+# Assumes the ESPHome device is named cardputer-remote (actions esphome.cardputer_remote_*,
+# sensors sensor.cardputer_remote_*); after renaming the device, replace cardputer_remote in this file.
+
+template:
+  # Change detectors: their attribute "signature" changes with every relevant state and triggers an automation below
+  - sensor:
+      - name: Cardputer favorites
+        unique_id: cardputer_remote_favorites
+        state: >-
+          {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
+          {{ label_entities(favorites_label) | count }}
+        attributes:
+          signature: >-
+            {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
+            {%- for s in expand(label_entities(favorites_label)) -%}{{ s.entity_id }}={{ s.state }}/{{
+            s.attributes.brightness }}/{{ s.attributes.temperature }}/{{ s.attributes.current_temperature }}/{{
+            s.attributes.volume_level }}/{{ s.attributes.current_position }}/{{ s.attributes.percentage }}|{%- endfor -%}
+      - name: Cardputer detail
+        unique_id: cardputer_remote_detail
+        state: >-
+          {{ states('sensor.cardputer_remote_active_entity') }}
+        attributes:
+          signature: >-
+            {%- set e = states('sensor.cardputer_remote_active_entity') -%}{{ states(e) }}|{{ state_attr(e, 'brightness')
+            }}|{{ state_attr(e, 'temperature') }}|{{ state_attr(e, 'current_temperature') }}|{{ state_attr(e, 'volume_level')
+            }}|{{ state_attr(e, 'current_position') }}|{{ state_attr(e, 'percentage') }}
+      - name: Cardputer now playing
+        unique_id: cardputer_remote_now_playing
+        state: >-
+          {{ states('sensor.cardputer_remote_active_player') }}
+        attributes:
+          signature: >-
+            {%- set p = states('sensor.cardputer_remote_active_player') -%}{{ states(p) }}|{{
+            state_attr(p, 'media_title') }}|{{ state_attr(p, 'media_artist') }}|{{ state_attr(p, 'volume_level') }}|{{
+            state_attr(p, 'media_position_updated_at') }}
+
+script:
+  cardputer_command:
+    alias: Cardputer command
+    description: Commands from the Cardputer remote (toggle, step, nudge, set, play_pause, next, previous)
+    mode: queued
+    max: 20
+    fields:
+      command:
+        description: toggle | step | nudge | set | play_pause | next | previous
+      entity:
+        description: Target entity
+      value:
+        description: +1 or -1 for step/nudge, 0..1 for set
+    variables:
+      domain: "{{ entity.split('.')[0] }}"
+      dir: "{{ value | float(0) | round(0) }}"
+      # step: coarse (favorites list), nudge: fine (control view); step sizes per domain
+      fine: "{{ command == 'nudge' }}"
+    sequence:
+      - choose:
+          - conditions: "{{ command == 'toggle' }}"
+            sequence:
+              - choose:
+                  - conditions: "{{ domain == 'lock' }}"
+                    sequence:
+                      - action: "lock.{{ 'lock' if is_state(entity, 'unlocked') else 'unlock' }}"
+                        target:
+                          entity_id: "{{ entity }}"
+                  - conditions: "{{ domain == 'media_player' }}"
+                    sequence:
+                      - action: media_player.media_play_pause
+                        target:
+                          entity_id: "{{ entity }}"
+                  - conditions: "{{ domain in ['scene', 'script'] }}"
+                    sequence:
+                      - action: "{{ domain }}.turn_on"
+                        target:
+                          entity_id: "{{ entity }}"
+                  - conditions: "{{ domain in ['button', 'input_button'] }}"
+                    sequence:
+                      - action: "{{ domain }}.press"
+                        target:
+                          entity_id: "{{ entity }}"
+                  - conditions: "{{ domain == 'climate' }}"
+                    sequence:
+                      - action: "climate.turn_{{ 'on' if is_state(entity, 'off') else 'off' }}"
+                        target:
+                          entity_id: "{{ entity }}"
+                default:
+                  - action: homeassistant.toggle
+                    target:
+                      entity_id: "{{ entity }}"
+          - conditions: "{{ command in ['step', 'nudge'] }}"
+            sequence:
+              - choose:
+                  - conditions: "{{ domain == 'light' }}"
+                    sequence:
+                      - action: light.turn_on
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          brightness_step_pct: "{{ (1 if fine else 10) * dir }}"
+                  - conditions: "{{ domain == 'climate' }}"
+                    sequence:
+                      - action: climate.set_temperature
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          temperature: "{{ state_attr(entity, 'temperature') | float(20) + 0.5 * dir }}"
+                  - conditions: "{{ domain == 'media_player' }}"
+                    sequence:
+                      - action: media_player.volume_set
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          volume_level: "{{ [0, [1, state_attr(entity, 'volume_level') | float(0) + (0.01 if fine else 0.05) * dir] | min] | max | round(2) }}"
+                  - conditions: "{{ domain == 'cover' }}"
+                    sequence:
+                      - action: cover.set_cover_position
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          position: "{{ [0, [100, state_attr(entity, 'current_position') | int(0) + (1 if fine else 10) * dir] | min] | max | int }}"
+                  - conditions: "{{ domain == 'fan' }}"
+                    sequence:
+                      - action: "fan.{{ 'increase_speed' if dir > 0 else 'decrease_speed' }}"
+                        target:
+                          entity_id: "{{ entity }}"
+          - conditions: "{{ command == 'set' }}"
+            sequence:
+              - variables:
+                  pct: "{{ (value | float(0) * 100) | round(0) | int }}"
+              - choose:
+                  - conditions: "{{ domain == 'light' }}"
+                    sequence:
+                      - action: light.turn_on
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          brightness_pct: "{{ pct }}"
+                  - conditions: "{{ domain == 'media_player' }}"
+                    sequence:
+                      - action: media_player.volume_set
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          volume_level: "{{ pct / 100 }}"
+                  - conditions: "{{ domain == 'cover' }}"
+                    sequence:
+                      - action: cover.set_cover_position
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          position: "{{ pct }}"
+                  - conditions: "{{ domain == 'fan' }}"
+                    sequence:
+                      - action: fan.set_percentage
+                        target:
+                          entity_id: "{{ entity }}"
+                        data:
+                          percentage: "{{ pct }}"
+          - conditions: "{{ command in ['play_pause', 'next', 'previous'] }}"
+            sequence:
+              - action: "media_player.{{ {'play_pause': 'media_play_pause', 'next': 'media_next_track', 'previous': 'media_previous_track'}[command] }}"
+                target:
+                  entity_id: "{{ entity }}"
+automation:
+  - id: cardputer_remote_favorites
+    alias: Cardputer send favorites
+    description: Favorites (favorites label) with their states to the Cardputer remote
+    mode: restart
+    triggers:
+      - trigger: event
+        event_type: esphome.cardputer_hello
+      - trigger: state
+        entity_id: sensor.cardputer_favorites
+      - trigger: event
+        event_type: entity_registry_updated
+        event_data:
+          action: update
+    conditions:
+      # registry updates only when labels changed
+      - >-
+        {{ trigger.platform != 'event' or trigger.event.event_type != 'entity_registry_updated'
+           or 'labels' in trigger.event.data.get('changes', {}) }}
+    actions:
+      - delay: 0.2  # merge state changes that arrive in quick succession
+      - action: esphome.cardputer_remote_set_favorites
+        data:
+          items: >-
+            {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
+            {%- from 'cardputer.jinja' import cardputer_item -%}
+            {%- set ns = namespace(out=[]) -%}
+            {%- for s in expand(label_entities(favorites_label)) | sort(attribute='name') -%}
+              {%- if loop.index <= 9 -%}{%- set ns.out = ns.out + [cardputer_item(s)] -%}{%- endif -%}
+            {%- endfor -%}
+            {{ ns.out }}
+
+  - id: cardputer_remote_players
+    alias: Cardputer send players
+    description: All Music Assistant players to the Cardputer remote
+    triggers:
+      - trigger: event
+        event_type: esphome.cardputer_hello
+      - trigger: event
+        event_type: entity_registry_updated
+        event_data:
+          action: create
+      - trigger: event
+        event_type: entity_registry_updated
+        event_data:
+          action: remove
+    actions:
+      - action: esphome.cardputer_remote_set_players
+        data:
+          items: >-
+            {%- set ns = namespace(out=[]) -%}
+            {%- for s in expand(integration_entities('music_assistant') | select('match', 'media_player\.')) | sort(attribute='name') -%}
+              {%- set ns.out = ns.out + [s.entity_id ~ ';' ~ s.name | replace(';', ',')] -%}
+            {%- endfor -%}
+            {{ ns.out }}
+
+  - id: cardputer_remote_now_playing
+    alias: Cardputer send now playing
+    description: Title, artist, position and volume of the active player
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.cardputer_now_playing
+      - trigger: event
+        event_type: esphome.cardputer_hello
+    variables:
+      p: >-
+        {{ states('sensor.cardputer_remote_active_player') }}
+    conditions:
+      - "{{ p is match('media_player\\.') }}"
+    actions:
+      - action: esphome.cardputer_remote_set_now_playing
+        data:
+          player: "{{ p }}"
+          play_state: "{{ states(p) }}"
+          title: "{{ state_attr(p, 'media_title') or '' }}"
+          artist: "{{ state_attr(p, 'media_artist') or '' }}"
+          album: "{{ state_attr(p, 'media_album_name') or '' }}"
+          duration: "{{ state_attr(p, 'media_duration') | float(0) }}"
+          volume: "{{ state_attr(p, 'volume_level') | float(0) }}"
+          # extrapolate the position, HA only updates it on changes
+          position: >-
+            {%- set pos = state_attr(p, 'media_position') | float(0) -%}
+            {%- set at = state_attr(p, 'media_position_updated_at') -%}
+            {%- if is_state(p, 'playing') and at -%}{{ pos + (now() - as_datetime(at)).total_seconds() }}{%- else -%}{{ pos }}{%- endif -%}
+
+  - id: cardputer_remote_entities
+    alias: Cardputer send entity list
+    description: Searchable entities (search label plus favorites) to the Cardputer remote
+    mode: restart
+    triggers:
+      - trigger: event
+        event_type: esphome.cardputer_hello
+      - trigger: event
+        event_type: entity_registry_updated
+    conditions:
+      # registry updates only when labels or names changed
+      - >-
+        {{ trigger.event.event_type != 'entity_registry_updated' or trigger.event.data.action != 'update'
+           or 'labels' in trigger.event.data.get('changes', {}) or 'name' in trigger.event.data.get('changes', {}) }}
+    actions:
+      - delay: 1  # registry changes often come in bursts
+      - action: esphome.cardputer_remote_set_entities
+        data:
+          items: >-
+            {%- set cfg = states('sensor.cardputer_remote_settings').split(';') + ['', '', ''] -%}{%- set favorites_label, search_label = cfg[1], cfg[2] -%}
+            {%- set ids = (label_entities(search_label) + label_entities(favorites_label)) | unique | list -%}
+            {%- set ns = namespace(out=[]) -%}
+            {%- for s in expand(ids) | sort(attribute='name') -%}
+              {%- if loop.index <= 300 -%}
+                {%- set ns.out = ns.out + [[s.entity_id, s.name | replace(';', ','), s.domain] | join(';')] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.out }}
+
+  - id: cardputer_remote_detail
+    alias: Cardputer send detail view
+    description: State of the entity opened from the search on the Cardputer remote
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.cardputer_detail
+    variables:
+      e: >-
+        {{ states('sensor.cardputer_remote_active_entity') }}
+    conditions:
+      - "{{ e is match('[a-z_]+\\.') }}"
+    actions:
+      - action: esphome.cardputer_remote_set_detail
+        data:
+          item: >-
+            {%- from 'cardputer.jinja' import cardputer_item -%}
+            {{ cardputer_item(expand(e)[0]) }}
