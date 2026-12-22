@@ -16,7 +16,7 @@
 | – | Media player for podcasts | done, headphones untested |
 | 4 | Typed questions for the conversation agent | done (Assist tab) |
 | 5 | Entity search with autocompletion | done |
-| – | Deep sleep with wake-up on keys | built, not yet tested on the device |
+| – | Deep sleep with wake-up on keys | done, sleep current not measured |
 | 6 | Switchable passive BLE proxy | postponed |
 
 ## Architecture decision records

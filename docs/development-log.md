@@ -52,3 +52,10 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 
 - Fonts without anti-aliasing looked jagged; 4 bits per pixel costs about 10 KB of flash.
 - The BMI270's interrupt pins are not connected, so motion can turn on the display but not wake from deep sleep.
+
+## Deep sleep
+
+- The first version was included from `cardputer-remote.yaml`, which existing setups did not have; all parts are now
+  included through `cardputer/remote.yaml` with defaults for every option.
+- Switching the codec off in one go popped in the speaker when falling asleep; ramping it down (volume 0, mute, DAC
+  off, then the analog part) fixed it. Waking up does not pop.

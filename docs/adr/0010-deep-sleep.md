@@ -1,6 +1,6 @@
 # 0010 Deep sleep with wake-up on keys
 
-Status: proposed (not yet tested on the device)
+Status: accepted
 Date: 2026-12-22
 
 ## Context
