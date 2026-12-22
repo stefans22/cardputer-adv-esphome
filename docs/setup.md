@@ -85,7 +85,7 @@ the "Stay awake" switch on the device page first (or press a key right before in
 
 ## 5. Updating
 
-- Firmware: copy `esphome/cardputer/` to `/config/esphome/` and install via OTA. Take new options from
-  `cardputer-remote.yaml` into your copy and keep your settings.
+- Firmware: copy `esphome/cardputer/` to `/config/esphome/` and install via OTA. Your `cardputer-remote.yaml` can stay
+  as it is: new parts are included by `cardputer/remote.yaml`, and new options have defaults there.
 - Home Assistant side, if changed: copy the package and `cardputer.jinja`, then reload automations, scripts and
   template entities, or restart. Custom templates need a restart or "Reload custom Jinja2 templates".

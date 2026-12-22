@@ -1,0 +1,20 @@
+# Everything of the firmware in one package, so new files never need changes in cardputer-remote.yaml.
+# Defaults for all options; set your own values in cardputer-remote.yaml, they take precedence.
+substitutions:
+  language: en
+  favorites_label: cardputer_favorite
+  search_label: cardputer
+  backlight_timeout_s: "30"
+  sleep_timeout_min: "10"
+  log_level: WARN
+  rewrite_stream_urls: "false"
+
+packages:
+  base: !include packages/base.yaml
+  hw: !include packages/hw_cardputer_adv.yaml
+  ui: !include packages/ui.yaml
+  ha_bridge: !include packages/ha_bridge.yaml
+  favorites: !include packages/favorites.yaml
+  audio: !include packages/audio.yaml
+  media_player: !include packages/media_player.yaml
+  sleep: !include packages/sleep.yaml
