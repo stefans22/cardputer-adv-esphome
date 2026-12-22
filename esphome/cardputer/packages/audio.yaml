@@ -112,8 +112,20 @@ esphome:
       then:
         - lambda: id(spk).set_volume(id(spk_volume).state / 100.0f);  // the speaker starts at 100 % = +32 dB
 
-# Status LED: red while the microphone runs, blue while sound plays (not green, that is the charge LED)
+# Keep the codec's DAC muted while nothing plays: the I²S bus (the codec's clock) starts with playback and stops
+# 10 s after it, and those clock changes popped in the amplifier. Unmuted again as soon as a source plays;
+# polling every 20 ms costs the first few milliseconds of a sound at most.
 interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          bool sound = id(spk_announce).is_running() || id(spk_media).is_running();
+          if (sound == id(dac_muted)) {
+            id(dac_muted) = !sound;
+            if (sound) id(codec).set_mute_off(); else id(codec).set_mute_on();
+          }
+
+  # Status LED: red while the microphone runs, blue while sound plays (not green, that is the charge LED)
   - interval: 200ms
     then:
       - lambda: |-
@@ -130,6 +142,9 @@ interval:
           call.perform();
 
 globals:
+  - id: dac_muted
+    type: bool
+    initial_value: "false"
   - id: led_mode  # 0 off, 1 microphone, 2 sound output
     type: int
     initial_value: "0"
@@ -202,6 +217,9 @@ binary_sensor:
             not:
               speaker.is_stopped: spk
           then:
+            - lambda: |-
+                id(codec).set_mute_on();  // mute before the bus stops, against the pop
+                id(dac_muted) = true;
             - speaker.stop: spk_media
             - speaker.stop: spk_announce
             # The mixer inputs stop asynchronously; stopping the speaker earlier let the mixer restart it

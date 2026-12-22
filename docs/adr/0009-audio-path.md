@@ -18,6 +18,8 @@ playback sounded distorted, and every playback start pops.
   microphone, and Home Assistant's voice activity detection ends the recording (about 1 s).
 - **Levels:** `mic_gain: 6DB`. The speaker component sets the codec to +32 dB at start, so the "Maximum volume"
   entity (65 %) sets the level after boot.
+- **Muted while idle:** the DAC is muted whenever no source plays, so the bus starting and stopping (the codec's
+  clock) happens while muted. Experimental, to be confirmed on the device.
 - **Battery over silence:** the speaker turns off 10 s after playback. Running it permanently would avoid pops but
   keep the CPU awake.
 
