@@ -12,7 +12,7 @@
     in {
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ esphome yamllint gcc (python3.withPackages (p: [ p.jinja2 p.pyyaml ])) ];
+          packages = with pkgs; [ esphome yamllint gcc (python3.withPackages (p: [ p.jinja2 p.pyyaml p.pillow p.freetype-py ])) ];
           shellHook = ''echo "ESPHome $(esphome version 2>/dev/null | cut -d' ' -f2) – ./scripts/check.sh runs all checks"'';
         };
       });

@@ -11,6 +11,13 @@ Music Assistant.
 - Emergency stop `Ctrl + Space`, display wakes on motion, status LED, battery level, English and German UI
 - Runs without PSRAM
 
+| Favorites | Search | Music |
+|---|---|---|
+| ![Favorites](docs/images/favorites.png) | ![Search](docs/images/search.png) | ![Music](docs/images/music.png) |
+
+The screenshots are rendered on a PC with the firmware's own drawing code and fonts (example data,
+`tools/screenshots/render.py`).
+
 ```sh
 nix develop                     # ESPHome, yamllint, g++, Python with jinja2
 ./scripts/check.sh              # host tests, HA template test, yamllint, esphome config

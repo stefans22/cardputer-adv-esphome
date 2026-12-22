@@ -8,6 +8,7 @@ scripts/check.sh                   local checks: host tests, HA template test, y
 tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
 tests/test_ha_templates.py         renders the Jinja templates of the HA package with test data (en and de)
+tools/screenshots/                 renders README screenshots with include/ui_draw.h and the firmware fonts
 esphome/                           exactly this content goes to /config/esphome
   cardputer-remote.yaml            main file: options (substitutions) and packages
   secrets.yaml.example             template; secrets.yaml is git-ignored
