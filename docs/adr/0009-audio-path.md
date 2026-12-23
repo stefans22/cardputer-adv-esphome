@@ -19,9 +19,9 @@ playback sounded distorted, and every playback start pops.
 - **Levels:** `mic_gain: 6DB`. The speaker component sets the codec to +32 dB at start, so the "Maximum volume"
   entity (65 %) sets the level after boot.
 - **Muted while idle:** the DAC is muted whenever no source plays, so the bus starting and stopping (the codec's
-  clock) happens while muted. Experimental, to be confirmed on the device.
+  clock) happens while muted. This removed the pops before and after playback.
 - **Battery over silence:** the speaker turns off 10 s after playback. Running it permanently would avoid pops but
   keep the CPU awake.
 
 ## Consequences
-A pop before every playback and when pressing G0 during playback. No stereo over headphones, the ES8311 has one DAC.
+No pops left in normal use; the codec still pops once when the device boots. No stereo over headphones, the ES8311 has one DAC.
