@@ -8,7 +8,8 @@ Music Assistant.
 - **Search:** all entities with a second label, with autocompletion; opens the control view
 - **Assist:** push-to-talk on G0 and a text input for the conversation agent, sharing one history
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
-- Emergency stop `Ctrl + Space`, display wakes on motion, status LED, battery level, English and German UI
+- Deep sleep after inactivity, woken by any key; emergency stop `Ctrl + Space`; display wakes on motion
+- Status LED, battery level, English and German UI
 - Runs without PSRAM
 
 | Favorites | Search | Music |
@@ -31,6 +32,7 @@ built and checked.
 - [Usage](docs/usage.md): all keys
 - [Architecture](docs/architecture.md): files, data flow, audio, memory
 - [Documentation and ADRs](docs/README.md)
+- [Releasing](docs/releasing.md): versions and the release workflow
 
 Only the **Cardputer-Adv** is supported; the original Cardputer has a different keyboard controller and audio chip.
 

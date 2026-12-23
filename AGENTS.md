@@ -38,5 +38,8 @@ Never flash from here. Users flash via OTA in the ESPHome Device Builder (ADR 00
 - **Public repository:** no secrets (only `secrets.yaml.example`), no personal names, hostnames, IP addresses or
   internal links; use example data (`ha.example.com`, `192.0.2.x`). Local refs under `refs/archive/` contain
   private history: never push them (no `git push --mirror`).
+- **Commit messages** follow Conventional Commits (`feat:`, `fix:`, `docs:` ...); they decide the next version
+  (semantic-release, see [docs/releasing.md](docs/releasing.md)). Mark changes that need users to edit their
+  configuration as breaking (`feat!:`).
 - Record significant decisions as a new ADR (`docs/adr/template.md`) and notable findings in
   `docs/development-log.md`. Keep `docs/setup.md` and `docs/usage.md` in sync with options and keys.

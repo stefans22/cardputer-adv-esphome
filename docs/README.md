@@ -4,6 +4,7 @@
 - [Usage](usage.md): tabs and all keys
 - [Architecture](architecture.md): files, data flow between device and Home Assistant, audio, memory
 - [Media player](media-player.md): podcasts on the device, memory limits, network notes
+- [Releasing](releasing.md): versions, commit messages, the release workflow
 - [Development log](development-log.md): what came up while building and testing each stage, and how it was solved
 
 ## Status
