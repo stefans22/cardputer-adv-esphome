@@ -227,6 +227,12 @@ interval:
 display:
   - id: !extend screen  # extends the display from hw_cardputer_adv.yaml; layout in include/ui_draw.h
     lambda: |-
+      if (id(battery_empty_msg)) {
+        it.fill(Color::BLACK);
+        it.print(it.get_width() / 2, 55, id(font_normal), id(c_text), TextAlign::CENTER, ui::tr("Battery empty", "Akku leer"));
+        it.print(it.get_width() / 2, 80, id(font_small), id(c_dim), TextAlign::CENTER, ui::tr("Please charge", "Bitte laden"));
+        return;
+      }
       if (id(splash)) {  // splash screen
         it.fill(Color::BLACK);
         it.print(it.get_width() / 2, 50, id(font_normal), id(c_accent), TextAlign::CENTER, "${friendly_name}");

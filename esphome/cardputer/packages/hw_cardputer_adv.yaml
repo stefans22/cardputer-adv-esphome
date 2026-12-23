@@ -13,6 +13,8 @@ output:
   - platform: ledc
     id: backlight_out
     pin: GPIO38
+    # Full brightness of the light maps to this duty cycle: less current and heat for the backlight LEDs
+    max_power: ${backlight_brightness}%
 
 light:
   - platform: monochromatic

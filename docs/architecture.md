@@ -92,6 +92,12 @@ stops the speaker and then starts voice_assistant.
 
 Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.
 
+## Longevity
+
+The backlight runs at most at `backlight_brightness` (70 %), the speaker level is capped, the DAC is muted while
+idle, and an empty battery sends the device to deep sleep (`ui::LowBattery`: three low readings in a row, never
+while the voltage rises).
+
 ## Flash wear
 
 Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in

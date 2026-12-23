@@ -345,6 +345,18 @@ int main() {
     assert(!rtc_store::save(std::string(rtc_store::CAPACITY + 1, 'x')));
   }
 
+  // low battery: three readings below the threshold, not while charging, not on bad readings
+  {
+    LowBattery lb{3.3f};
+    assert(!lb.update(3.25f) && !lb.update(3.24f) && lb.update(3.23f));
+    LowBattery dip{3.3f};
+    assert(!dip.update(3.25f) && !dip.update(3.6f) && !dip.update(3.25f) && !dip.update(3.24f));  // short dip only
+    LowBattery charging{3.3f};
+    assert(!charging.update(3.1f) && !charging.update(3.15f) && !charging.update(3.2f) && !charging.update(3.25f));
+    LowBattery bad{3.3f};
+    assert(!bad.update(0.0f) && !bad.update(0.1f) && !bad.update(0.0f) && !bad.update(9.9f));
+  }
+
   // Ctrl + Esc key requests deep sleep, without leaving the view
   State z;
   z.mods = CTRL;

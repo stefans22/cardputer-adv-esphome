@@ -30,6 +30,9 @@ deep_sleep:
   id: deep_sleep_ctrl
 
 globals:
+  - id: battery_empty_msg  # shown for a moment before sleeping on an empty battery
+    type: bool
+    initial_value: "false"
   - id: ota_active
     type: bool
     initial_value: "false"
@@ -69,7 +72,33 @@ interval:
           }
           if (millis() - id(last_input) > ${sleep_timeout_min} * 60000UL) id(go_to_sleep).execute();
 
+sensor:
+  - id: !extend battery_voltage
+    on_value:
+      - if:
+          condition:
+            lambda: |-
+              static ui::LowBattery low_battery{${battery_empty_v}f};
+              return low_battery.update(x) && !id(ota_active);
+          then:
+            - script.execute: battery_empty
+
 script:
+  # Empty battery: tell the user, then deep sleep to protect the cell. A key wakes the device again; it sleeps
+  # again after three more low readings unless it is charging.
+  - id: battery_empty
+    mode: single
+    then:
+      - logger.log:
+          level: WARN
+          format: "Battery empty, going to deep sleep"
+      - globals.set:
+          id: battery_empty_msg
+          value: "true"
+      - light.turn_on: backlight
+      - component.update: screen
+      - delay: 3s
+      - script.execute: go_to_sleep
   - id: go_to_sleep
     mode: single
     then:

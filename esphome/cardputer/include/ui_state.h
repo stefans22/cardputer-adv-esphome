@@ -256,6 +256,25 @@ inline int match_rank(const Entity &e, const std::string &q) {
   return worst;
 }
 
+// Decides when the battery is empty. Needs three readings in a row below the threshold (the sensor reports once a
+// minute, already averaged), ignores implausible readings (wrong measurement), and never triggers while the voltage
+// rises, which means the charger is connected.
+struct LowBattery {
+  float threshold;
+  int below = 0;
+  float last = 0;
+  bool update(float volts) {
+    if (!(volts > 2.5f && volts < 4.5f)) return false;  // NaN or implausible: ignore
+    bool rising = last > 0 && volts > last + 0.01f;
+    last = volts;
+    if (rising || volts >= threshold) {
+      below = 0;
+      return false;
+    }
+    return ++below >= 3;
+  }
+};
+
 struct State {
   static constexpr uint8_t ROWS = 5;  // rows per page in list views
   static constexpr size_t INPUT_LIMIT = 64;

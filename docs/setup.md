@@ -36,6 +36,8 @@ Options in `cardputer-remote.yaml` under `substitutions`:
 | `favorites_label` | Home Assistant label for up to 9 favorites (default `cardputer_favorite`) |
 | `search_label` | Home Assistant label for searchable entities (default `cardputer`) |
 | `backlight_timeout_s` | seconds until the display turns off |
+| `backlight_brightness` | maximum backlight in percent (default 70; lower lasts longer and saves battery) |
+| `battery_empty_v` | below this battery voltage (default 3.3) the device shows "Battery empty" and sleeps |
 | `sleep_timeout_min` | deep sleep after this many minutes without input (`"0"` = never) |
 | `log_level` | `WARN` by default; `INFO` shows commands, `DEBUG` everything (for troubleshooting) |
 | `rewrite_stream_urls` | `"true"` if the device cannot reach Home Assistant's local URL (ADR 0007) |
