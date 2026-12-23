@@ -25,7 +25,7 @@ Never flash from here. Users flash via OTA in the ESPHome Device Builder (ADR 00
 - **Hard requirement: the device must last.** Nothing may wear out hardware in normal use:
   - **Flash:** no periodic or per-boot flash writes. Deep sleep makes every wake-up a boot, so state that must survive
     goes to RTC memory (`include/rtc_store.h`, ESPHome `storage: rtc`), never to NVS/flash. Flash writes only for
-    user-initiated settings changes (e.g. a volume slider), and never in loops or on every state update.
+    user-initiated settings changes (e.g. the maximum volume), and never in loops or on every state update.
   - **Speaker and amplifier:** keep the codec level capped ("Maximum volume" 65 %), avoid pops and level jumps (DAC
     muted while idle, ramp down before sleep), never start audio at the +32 dB boot default.
   - **Display, LEDs, microphone, battery:** backlight only as long as needed (timeout), no permanently lit LEDs, no
