@@ -60,7 +60,7 @@ sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sle
 
 | Key | Action |
 |---|---|
-| typing | matches by name start, word start, substring; from 3 characters also by entity_id; the type (light, switch ...) is shown on the right |
+| typing | like Home Assistant's search: words separated by spaces must all match, in any order (`liv la` finds "Living room lamp"); each word matches a name start, word start or substring, from 3 characters also the entity_id; the type (light, switch ...) is shown on the right |
 | Fn + `/` at the end | accept the grey suggestion |
 | Fn + `,` | text cursor left |
 | Fn + `;` `.` | select a match |

@@ -289,6 +289,27 @@ int main() {
   w.handle(decode(k(0, 0), FN));  // Esc: back to the search, input kept
   assert(w.view == View::Search && w.mode == Mode::ABC && w.input == "zimmer" && !w.detail_active);
   assert(w.active_entity_changed && w.active_entity().empty());
+  // several words, each must match (like HA): "woh li" finds "Wohnzimmer Licht" only
+  w.input = "woh li";
+  w.caret = 6;
+  w.update_search();
+  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "light.wohnzimmer" && w.suggestion.empty());
+  w.input = "zimmer  rollo ";  // order and extra spaces don't matter
+  w.caret = w.input.size();
+  w.update_search();
+  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "cover.wohnzimmer");
+  w.input = "woh xyz";
+  w.caret = 7;
+  w.update_search();
+  assert(w.hits.empty());
+  w.input = "Wohnzimmer L";  // whole input is a name prefix: suggestion still works
+  w.caret = 12;
+  w.update_search();
+  assert(w.suggestion == "icht");
+  w.input = "zimmer";
+  w.caret = 6;
+  w.update_search();
+
   // Fn + Enter: search text as a question to Assist
   w.handle(decode(k(6, 6), FN));
   assert(w.view == View::Assist && w.has_question && w.question == "zimmer" && w.input.empty());

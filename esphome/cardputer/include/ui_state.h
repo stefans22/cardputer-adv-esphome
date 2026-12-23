@@ -226,9 +226,9 @@ inline std::string lower(const std::string &in) {
   return o;
 }
 
-// Rank of a match, lower is better: 0 name starts with q, 1 a word in the name starts with q,
+// Rank of one search word, lower is better: 0 name starts with q, 1 a word in the name starts with q,
 // 2 name contains q, 3 entity_id contains q (3+ characters), -1 no match. q must already be lower case.
-inline int match_rank(const Entity &e, const std::string &q) {
+inline int word_rank(const Entity &e, const std::string &q) {
   std::string n = lower(e.name);
   size_t pos = n.find(q);
   if (pos == 0) return 0;
@@ -240,6 +240,19 @@ inline int match_rank(const Entity &e, const std::string &q) {
   if (n.find(q) != std::string::npos) return 2;
   if (q.size() >= 3 && lower(e.entity).find(q) != std::string::npos) return 3;  // shorter is too vague
   return -1;
+}
+
+// Like Home Assistant's search: the query is split at spaces and every word must match ("woh li" finds
+// "Wohnzimmer Licht"); the rank is that of the worst-matching word. q must already be lower case.
+inline int match_rank(const Entity &e, const std::string &q) {
+  int worst = -1;
+  for (const auto &word : split(q, ' ')) {
+    if (word.empty()) continue;
+    int r = word_rank(e, word);
+    if (r < 0) return -1;
+    worst = std::max(worst, r);
+  }
+  return worst;
 }
 
 struct State {
@@ -346,7 +359,8 @@ struct State {
       return a.first != b.first ? a.first < b.first : lower(entities[a.second].name) < lower(entities[b.second].name);
     });
     for (const auto &r : ranked) hits.push_back(r.second);
-    if (!ranked.empty() && ranked[0].first == 0 && caret == input.size())
+    // suggest the rest of the best name only if it starts with the whole input
+    if (!hits.empty() && caret == input.size() && lower(entities[hits[0]].name).rfind(q, 0) == 0)
       suggestion = entities[hits[0]].name.substr(input.size());
   }
 
