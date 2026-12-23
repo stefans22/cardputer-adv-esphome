@@ -45,6 +45,9 @@ media_player:
     target: mp_speaker
     enabled: ${rewrite_stream_urls}
     port: 8123
+    # player volume lives here, in RTC memory only (no flash wear); 50 % after a power loss
+    volume_speakers: [spk_media, spk_announce]
+    volume_initial: 0.5
 
 external_components:
   - source:

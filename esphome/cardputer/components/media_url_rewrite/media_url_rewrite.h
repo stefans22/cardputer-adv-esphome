@@ -1,6 +1,10 @@
 #pragma once
 #include "esphome/components/api/api_server.h"
 #include "esphome/components/media_player/media_player.h"
+#include "esphome/components/speaker/speaker.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/preferences.h"
+#include <vector>
 #include "esphome/core/component.h"
 #include "esphome/core/log.h"
 #include "url_rewrite.h"
@@ -19,7 +23,18 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
     this->port_ = port;
   }
 
+  void add_volume_speaker(speaker::Speaker *s) { this->volume_speakers_.push_back(s); }
+  void set_volume_defaults(float initial, float step) {
+    this->volume = initial;
+    this->volume_step_ = step;
+  }
+
   void setup() override {
+    // volume in RTC memory: survives deep sleep, not power loss, and costs no flash writes
+    this->volume_pref_ = global_preferences->make_preference<float>(fnv1_hash("cardputer_player_volume"), false);
+    float saved;
+    if (this->volume_pref_.load(&saved) && saved >= 0.0f && saved <= 1.0f) this->volume = saved;
+    this->apply_volume_();
     this->target_->add_on_state_callback([this](media_player::MediaPlayerState) { this->mirror_(); });
     this->mirror_();  // without an initial state HA shows the player as unavailable
   }
@@ -31,9 +46,17 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
 
  protected:
   void control(const media_player::MediaPlayerCall &call) override {
+    // Volume stays here (the internal player would save every change to flash); the rest is forwarded.
+    if (call.get_volume().has_value()) this->set_own_volume_(*call.get_volume());
+    auto cmd = call.get_command();
+    if (cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_UP) this->set_own_volume_(this->volume + this->volume_step_);
+    if (cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_DOWN) this->set_own_volume_(this->volume - this->volume_step_);
+    bool volume_only = !call.get_media_url().has_value() &&
+                       (!cmd.has_value() || *cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_UP ||
+                        *cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_DOWN);
+    if (volume_only) return;
     auto fwd = this->target_->make_call();
-    if (call.get_command().has_value()) fwd.set_command(*call.get_command());
-    if (call.get_volume().has_value()) fwd.set_volume(*call.get_volume());
+    if (cmd.has_value()) fwd.set_command(*cmd);
     if (call.get_announcement().has_value()) fwd.set_announcement(*call.get_announcement());
     if (call.get_media_url().has_value()) {
       const std::string &url = *call.get_media_url();
@@ -48,8 +71,18 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
 
   void mirror_() {
     this->state = this->target_->state;
-    this->volume = this->target_->volume;
     this->publish_state();
+  }
+
+  void set_own_volume_(float v) {
+    this->volume = clamp(v, 0.0f, 1.0f);
+    this->volume_pref_.save(&this->volume);
+    this->apply_volume_();
+    this->publish_state();
+  }
+
+  void apply_volume_() {
+    for (auto *s : this->volume_speakers_) s->set_volume(this->volume);
   }
 
   std::string ha_peer_() {
@@ -63,6 +96,9 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
   }
 
   media_player::MediaPlayer *target_;
+  std::vector<speaker::Speaker *> volume_speakers_;
+  ESPPreferenceObject volume_pref_;
+  float volume_step_{0.05f};
   bool enabled_{true};
   uint16_t port_{8123};
 };

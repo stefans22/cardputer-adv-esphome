@@ -102,5 +102,6 @@ while the voltage rises).
 
 Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in
 RTC memory (`storage: rtc`), as does the list snapshot for deep sleep (about 6.4 KB of the 8 KB RTC slow memory).
-Flash is written only when a user changes a persistent setting (maximum volume, stay awake, player volume),
-batched by ESPHome at most once a minute.
+Flash is written only when a user changes one of two rarely used settings (maximum volume, stay awake), batched by
+ESPHome at most once a minute. The player volume changes often and is therefore kept in RTC memory only: it survives
+deep sleep, and after a power loss it starts at 50 %.

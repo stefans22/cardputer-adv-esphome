@@ -22,7 +22,8 @@ reaches Home Assistant on TCP 8123 and Music Assistant's stream port, and Music 
 
 ## Volume and sounds
 
-- "Player" volume (HA, Music Assistant) is the normal control.
+- "Player" volume (HA, Music Assistant) is the normal control. It is kept in RTC memory, not flash, so changing it
+  causes no flash wear; it survives deep sleep and starts at 50 % after a power loss.
 - "Maximum volume" is the codec's base level; 65 % works, higher clips the small speaker.
 - The amplifier has no mute pin. The codec's DAC is therefore muted whenever nothing plays, so the audio bus can
   start and stop without a pop. The speaker stays on for 10 s after playback; running it permanently would keep
