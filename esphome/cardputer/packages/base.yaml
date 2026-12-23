@@ -14,11 +14,17 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   power_save_mode: light
-  fast_connect: true
+  fast_connect:
+    enabled: true
+    storage: rtc  # saved access point in RTC memory, not flash: deep sleep makes every wake-up a boot
 
 api:
   encryption:
     key: !secret cardputer_api_key
+
+# The boot-loop counter is written on every boot; in RTC memory, not flash, because every wake-up is a boot
+safe_mode:
+  storage: rtc
 
 ota:
   - platform: esphome

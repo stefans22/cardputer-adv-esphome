@@ -60,3 +60,5 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - Switching the codec off in one go popped in the speaker when falling asleep; ramping it down (volume 0, mute, DAC
   off, then the analog part) fixed it. Waking up does not pop.
 - Pops when the audio bus started or stopped went away by keeping the DAC muted whenever nothing plays.
+- Every wake-up is a boot, and ESPHome writes the safe-mode boot counter (and Wi-Fi fast-connect data) to flash by
+  default. Both now use RTC storage; the lists are kept in RTC memory as well, never in flash.

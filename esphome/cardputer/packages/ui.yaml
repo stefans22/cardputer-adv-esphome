@@ -15,6 +15,7 @@ esphome:
   includes:
     - cardputer/include/ui_state.h
     - cardputer/include/ui_draw.h
+    - cardputer/include/rtc_store.h
   on_boot:
     - priority: 800
       then:

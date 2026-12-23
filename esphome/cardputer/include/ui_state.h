@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <vector>
 
@@ -343,6 +344,38 @@ struct State {
   }
 
   std::string active_entity() const { return detail_active ? detail.entity : ""; }
+
+  // ---------- Snapshot for deep sleep (kept in RTC memory, never in flash) ----------
+  // Favorites, players and, if wanted, the search list in the formats HA sends, sections separated by \x1e,
+  // entries by \x1f.
+  std::string snapshot(bool with_entities) const {
+    std::string out;
+    char level[16];
+    for (const auto &f : favorites) {
+      snprintf(level, sizeof(level), "%g", f.level);
+      out += f.entity + ";" + f.name + ";" + f.icon + ";" + f.state + ";" + f.text + ";" + level + '\x1f';
+    }
+    out += '\x1e';
+    for (const auto &p : players) out += p.entity + ";" + p.name + '\x1f';
+    out += '\x1e';
+    if (with_entities)
+      for (const auto &e : entities) out += e.entity + ";" + e.name + ";" + e.domain + '\x1f';
+    return out;
+  }
+
+  // Lists from a snapshot; HA replaces them as soon as it is connected again
+  void restore(const std::string &snap) {
+    auto sections = split(snap, '\x1e');
+    sections.resize(3);
+    auto items = [](const std::string &s) {
+      auto v = split(s, '\x1f');
+      if (!v.empty() && v.back().empty()) v.pop_back();
+      return v;
+    };
+    set_favorites(items(sections[0]), false);
+    set_players(items(sections[1]));
+    if (!sections[2].empty()) set_entities(items(sections[2]));
+  }
 
   void update_search() {
     hits.clear();

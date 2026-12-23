@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include "ui_state.h"
+#include "rtc_store.h"
 
 using namespace ui;
 static uint8_t k(int row, int col) { return row * 10 + col + 1; }  // ESPHome numbering
@@ -313,6 +314,36 @@ int main() {
   // Fn + Enter: search text as a question to Assist
   w.handle(decode(k(6, 6), FN));
   assert(w.view == View::Assist && w.has_question && w.question == "zimmer" && w.input.empty());
+
+  // snapshot for deep sleep: round trip with and without the search list
+  {
+    State a;
+    a.set_favorites({"light.wz;Wohnzimmer;ceiling-light;on;80 %;80", "climate.bad;Bad;;heat;20,8 °C;21.5"});
+    a.set_players({"media_player.k;Küche", "media_player.b;Bad"});
+    a.set_entities({"light.wz;Wohnzimmer;light", "switch.k;Kaffee;switch"});
+    State b;
+    b.restore(a.snapshot(true));
+    assert(b.favorites.size() == 2 && b.favorites[1].level == 21.5f && b.favorites[1].text == "20,8 °C");
+    assert(b.favorites[0].icon == "ceiling-light" && !b.favorites_from_ha);  // HA still has to confirm
+    assert(b.players.size() == 2 && b.active_player() == "media_player.k");
+    assert(b.entities.size() == 2 && b.entities[1].domain == "switch");
+    State c;
+    c.restore(a.snapshot(false));
+    assert(c.favorites.size() == 2 && c.entities.empty());
+    State d;
+    d.restore("");  // empty or broken snapshot: nothing restored, no crash
+    assert(d.favorites.empty() && d.players.empty());
+    assert(a.snapshot(true).size() > a.snapshot(false).size());
+
+    // RTC block: round trip, corruption and size limit
+    std::string out;
+    rtc_store::block.magic = 0;
+    assert(!rtc_store::load(out));
+    assert(rtc_store::save(a.snapshot(true)) && rtc_store::load(out) && out == a.snapshot(true));
+    rtc_store::block.data[0] ^= 1;  // flipped bit, as after power-on
+    assert(!rtc_store::load(out));
+    assert(!rtc_store::save(std::string(rtc_store::CAPACITY + 1, 'x')));
+  }
 
   // Ctrl + Esc key requests deep sleep, without leaving the view
   State z;

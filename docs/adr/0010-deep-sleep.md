@@ -18,6 +18,9 @@ well below a milliamp but turns waking into a reboot of a few seconds.
 - Motion only turns on the display; it cannot wake from deep sleep (interrupt pins not connected) and does not delay
   sleep, so carrying the device in a pocket does not keep it awake.
 - Home Assistant actions to the device use `continue_on_error`, the device is offline while asleep.
+- Lists survive the sleep in RTC memory (favorites with states, players, the search list if it fits in 6 KB), so the
+  dashboard shows them right after waking until Home Assistant sends fresh ones. Boot counter and Wi-Fi data also
+  use RTC storage: every wake-up is a boot, and flash must not be written per boot.
 
 ## Consequences
 The first key after sleeping only wakes the device. The display panel itself gets no sleep command; the actual

@@ -8,6 +8,16 @@ esphome:
     - <driver/rtc_io.h>
     - <esp_sleep.h>
   on_boot:
+    # after the fixed favorites fallback (800): show the lists from before the sleep until HA sends fresh ones
+    - priority: 700
+      then:
+        - lambda: |-
+            std::string snap;
+            if (rtc_store::load(snap)) {
+              ui::state().restore(snap);
+              ESP_LOGI("sleep", "Restored %u favorites, %u entities from RTC memory",
+                       (unsigned) ui::state().favorites.size(), (unsigned) ui::state().entities.size());
+            }
     - priority: 900
       then:
         - lambda: |-
@@ -72,6 +82,13 @@ script:
           level: WARN
           format: "Going to deep sleep"
       - script.execute: stop_all
+      - lambda: |-
+          // keep the lists for waking up, in RTC memory only (no flash writes)
+          auto &s = ui::state();
+          std::string snap = s.snapshot(true);
+          if (!rtc_store::fits(snap)) snap = s.snapshot(false);  // search list too long: comes from HA after waking
+          rtc_store::save(snap);
+          ESP_LOGI("sleep", "Kept %u bytes of lists in RTC memory", (unsigned) snap.size());
       - light.turn_off:
           id: backlight
           transition_length: 0s

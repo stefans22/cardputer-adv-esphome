@@ -48,7 +48,8 @@ All paths in the YAML files are relative to `esphome/`, so nothing collides with
 - **Languages:** `ui::tr(en, de)` picks the text for the `language` substitution, set once at boot. The same value
   reaches Home Assistant through the "Settings" sensor and selects the status texts there.
 
-- **Deep sleep:** before sleeping the firmware stops audio, turns off backlight and LED, powers down the codec and
+- **Deep sleep:** before sleeping the firmware keeps the lists (favorites with states, players and, if it fits in
+  6 KB, the search list) in RTC memory (`include/rtc_store.h`), stops audio, turns off backlight and LED, powers down the codec and
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
 
@@ -90,3 +91,10 @@ stops the speaker and then starts voice_assistant.
 | paused during push-to-talk | 75 KB |
 
 Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.
+
+## Flash wear
+
+Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in
+RTC memory (`storage: rtc`), as does the list snapshot for deep sleep (about 6.4 KB of the 8 KB RTC slow memory).
+Flash is written only when a user changes a persistent setting (maximum volume, stay awake, player volume),
+batched by ESPHome at most once a minute.
