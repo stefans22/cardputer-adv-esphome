@@ -23,7 +23,9 @@ microphone:
   - platform: i2s_audio
     id: mic
     i2s_audio_id: i2s_bus
-    i2s_din_pin: GPIO46
+    i2s_din_pin:
+      number: GPIO46
+      ignore_strapping_warning: true  # only an input from the codec, not driven at boot
     adc_type: external
     sample_rate: 16000
     bits_per_sample: 32bit
