@@ -71,15 +71,25 @@ motion:
     update_interval: 100ms  # recommended for motion detection; one short I²C read
 
 sensor:
-  # Battery via a voltage divider on GPIO10.
+  # Battery via a voltage divider on GPIO10. Read every 5 s for the charge guess (ui.yaml), reported once a minute.
   - platform: adc
-    id: battery_voltage
-    name: Battery voltage
+    id: battery_raw
+    internal: true
     pin: GPIO10
     attenuation: 12db
-    update_interval: 60s
+    samples: 16
+    update_interval: 5s
     filters:
       - multiply: 2.0
+  - platform: copy
+    id: battery_voltage
+    source_id: battery_raw
+    name: Battery voltage
+    filters:
+      - sliding_window_moving_average:  # one value a minute, the first right after boot for the display
+          window_size: 12
+          send_every: 12
+          send_first_at: 1
       - sliding_window_moving_average:
           window_size: 5
           send_every: 1

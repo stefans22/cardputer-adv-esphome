@@ -28,7 +28,7 @@ In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. 
 ## Deep sleep
 
 After `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity the device goes to deep sleep,
-never during playback or a voice request. Motion only turns the display on; it neither wakes the device from deep
+never during playback, a voice request or while charging. Ctrl + Esc sleeps at once, also while charging. Motion only turns the display on; it neither wakes the device from deep
 sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sleep, e.g. for updates.
 
 ## Empty battery
@@ -36,6 +36,15 @@ sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sle
 When the battery stays below `battery_empty_v` (default 3.3 V) for three minutes, the device shows "Battery empty"
 for three seconds and goes to deep sleep to protect the cell. It does not do this while the voltage rises (charger
 connected) or on implausible readings. A key wakes it again; without charging it sleeps again after three minutes.
+
+## Charging
+
+A lightning icon next to the battery level shows that the device is charging; Home Assistant gets the same as the
+"Charging" sensor. The Cardputer-Adv has no charge-status pin, so the firmware guesses from the battery voltage:
+plugging in lifts it by a few tens of millivolts, unplugging drops it. The icon appears about 10 seconds after
+plugging in, not while sound plays and not in the first 30 seconds after waking. A battery that is already full
+when plugged in during deep sleep is not detected; the device then sleeps after the normal timeout. If the guess
+is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 
 ## LEDs
 

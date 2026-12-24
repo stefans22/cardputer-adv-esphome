@@ -357,6 +357,39 @@ int main() {
     assert(!bad.update(0.0f) && !bad.update(0.1f) && !bad.update(0.0f) && !bad.update(9.9f));
   }
 
+  // charging guessed from voltage jumps (confirmed by the next reading), slow drift, and across deep sleep
+  {
+    ChargeDetector c;
+    uint32_t t = 0;
+    auto feed = [&](float v, bool quiet = true) { c.update(v, t += 5000, quiet); return c.charging; };
+    assert(!feed(3.80f) && !feed(3.80f));
+    assert(!feed(3.86f) && feed(3.86f));      // plugged in: jump, confirmed
+    assert(feed(3.87f) && !feed(3.80f) && !feed(3.79f));  // unplugged: the sag ends it at once  // unplugged
+    assert(!feed(3.84f) && !feed(3.80f));     // noise spike, not confirmed
+    assert(!feed(3.90f, false) && !feed(3.83f));  // sound changes the load: ignored, then a fresh start
+    for (int i = 0; i < 61; i++) feed(3.83f + i * 0.0004f);  // slow rise of 24 mV in 5 min
+    assert(c.charging);
+    for (int i = 0; i < 61; i++) feed(3.85f - i * 0.0004f);  // slow fall
+    assert(!c.charging);
+    assert(!feed(0.0f) && !feed(9.9f));       // bad readings ignored
+    c.charging = true;                        // wrong guess on battery: ends after a 30 mV sag
+    c.peak = 3.83f;
+    for (int i = 0; i < 20; i++) feed(3.83f - i * 0.0015f);
+    assert(c.charging);
+    for (int i = 20; i < 30; i++) feed(3.83f - i * 0.0015f);
+    assert(!c.charging);
+    ChargeDetector w;
+    w.restore(3.70f, false);  // charged during deep sleep
+    t = 20000;
+    w.update(3.90f, t, true);
+    w.update(3.90f, t + 5000, true);
+    assert(w.charging);
+    w.restore(4.10f, true);   // unplugged during deep sleep
+    w.update(4.02f, t, true);
+    w.update(4.02f, t + 5000, true);
+    assert(!w.charging);
+  }
+
   // Ctrl + Esc key requests deep sleep, without leaving the view
   State z;
   z.mods = CTRL;

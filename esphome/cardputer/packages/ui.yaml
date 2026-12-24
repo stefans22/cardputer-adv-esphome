@@ -159,7 +159,23 @@ tca8418:
         }
         if (changed) id(screen).update();
 
+sensor:
+  - id: !extend battery_raw
+    on_value:
+      - lambda: |-
+          // Wi-Fi start-up after boot and sound change the load like a charger would, so wait for them to settle
+          bool quiet = millis() > 20000 && millis() - id(last_sound) > 30000;
+          if (ui::state().charge.update(x, millis(), quiet)) {
+            ESP_LOGI("ui", "Charging: %s", ui::state().charge.charging ? "yes" : "no");
+            id(screen).update();
+          }
+
 binary_sensor:
+  - platform: template
+    id: charging
+    name: Charging
+    device_class: battery_charging
+    lambda: return ui::state().charge.charging;
   # Picking up or tapping wakes the display and restarts the timeout (no key needed)
   - platform: motion
     motion_id: imu

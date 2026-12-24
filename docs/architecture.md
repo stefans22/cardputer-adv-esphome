@@ -96,7 +96,8 @@ Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB 
 
 The backlight runs at most at `backlight_brightness` (70 %), the speaker level is capped, the DAC is muted while
 idle, and an empty battery sends the device to deep sleep (`ui::LowBattery`: three low readings in a row, never
-while the voltage rises).
+while the voltage rises). Charging is guessed from the voltage (`ui::ChargeDetector`, read every 5 s): it blocks the
+sleep timeout, and a 30 mV fall below the peak ends a wrong guess so it cannot drain the battery.
 
 ## Flash wear
 

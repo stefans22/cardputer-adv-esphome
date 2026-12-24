@@ -48,4 +48,21 @@ inline bool load(std::string &out) {
   return true;
 }
 
+// Battery voltage and charge guess from before the sleep, to notice charging while asleep
+struct Battery {
+  uint32_t magic;
+  float volts;
+  bool charging;
+};
+static RTC_NOINIT_ATTR Battery battery;
+
+inline void save_battery(float volts, bool charging) { battery = {MAGIC + 1, volts, charging}; }
+
+inline bool load_battery(float &volts, bool &charging) {
+  if (battery.magic != MAGIC + 1) return false;
+  volts = battery.volts;
+  charging = battery.charging;
+  return true;
+}
+
 }  // namespace rtc_store

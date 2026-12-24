@@ -113,6 +113,10 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
   if (st.has_battery) {
     it.printf(x, 2, t.small, t.text, t.bar, TextAlign::TOP_RIGHT, "%.0f%%", st.battery);
     x -= 34;
+    if (s.charge.charging) {  // guessed from the voltage, see ChargeDetector
+      it.print(x, 1, t.icons, t.accent, TextAlign::TOP_RIGHT, utf8(0xF0241).c_str(), t.bar);
+      x -= 14;
+    }
   }
   for (int i = 0; i < 3; i++) {  // Wi-Fi as three bars, grey when disconnected
     int h = 4 + 3 * i;

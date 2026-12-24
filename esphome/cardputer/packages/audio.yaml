@@ -132,6 +132,7 @@ interval:
     then:
       - lambda: |-
           int want = id(mic).is_running() ? 1 : (id(spk_announce).is_running() || id(spk_media).is_running()) ? 2 : 0;
+          if (want) id(last_sound) = millis();
           if (want == id(led_mode)) return;
           id(led_mode) = want;
           if (want == 0) {
@@ -149,6 +150,9 @@ globals:
     initial_value: "false"
   - id: led_mode  # 0 off, 1 microphone, 2 sound output
     type: int
+    initial_value: "0"
+  - id: last_sound  # last time the microphone or speaker ran; the charge guess waits for the load to settle
+    type: uint32_t
     initial_value: "0"
   - id: paused_for_ptt
     type: bool

@@ -62,3 +62,7 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - Pops when the audio bus started or stopped went away by keeping the DAC muted whenever nothing plays.
 - Every wake-up is a boot, and ESPHome writes the safe-mode boot counter (and Wi-Fi fast-connect data) to flash by
   default. Both now use RTC storage; the lists are kept in RTC memory as well, never in flash.
+- The Cardputer-Adv has no charge-status pin or VBUS sense (M5Stack docs: no charging status on Cardputer and
+  Cardputer-Adv). Since the load draws straight from the cell, plugging in or out shows as a voltage jump of
+  charge current x internal resistance; `ui::ChargeDetector` uses that, a slow drift and a comparison across deep
+  sleep. Thresholds are estimates until measured on the device.

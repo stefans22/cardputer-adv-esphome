@@ -1,4 +1,4 @@
-# Deep sleep after sleep_timeout_min minutes without input, or right away with Ctrl + Esc key.
+# Deep sleep after sleep_timeout_min minutes without input (not while charging), or right away with Ctrl + Esc key.
 # Wakes on any key (TCA8418 interrupt on GPIO11, 3.3 kΩ pull-up on the board) or G0. Waking is a reboot:
 # Wi-Fi and the API take a few seconds, then Home Assistant resends everything (hello event).
 # The motion sensor cannot wake the device, its interrupt pins are not connected.
@@ -18,6 +18,9 @@ esphome:
               ESP_LOGI("sleep", "Restored %u favorites, %u entities from RTC memory",
                        (unsigned) ui::state().favorites.size(), (unsigned) ui::state().entities.size());
             }
+            float volts;
+            bool charging;
+            if (rtc_store::load_battery(volts, charging)) ui::state().charge.restore(volts, charging);
     - priority: 900
       then:
         - lambda: |-
@@ -65,9 +68,9 @@ interval:
           if (${sleep_timeout_min} <= 0 || id(stay_awake).state || id(ota_active)) return;
           auto &s = ui::state();
           bool busy = (s.voice != ui::Voice::Idle && s.voice != ui::Voice::Error) ||
-                      id(mp_speaker).state == media_player::MEDIA_PLAYER_STATE_PLAYING;
+                      id(mp_speaker).state == media_player::MEDIA_PLAYER_STATE_PLAYING || s.charge.charging;
           if (busy) {
-            id(last_input) = millis();  // never sleep during playback or a voice request
+            id(last_input) = millis();  // never sleep during playback, a voice request or while charging
             return;
           }
           if (millis() - id(last_input) > ${sleep_timeout_min} * 60000UL) id(go_to_sleep).execute();
@@ -118,6 +121,7 @@ script:
           if (!rtc_store::fits(snap)) snap = s.snapshot(false);  // search list too long: comes from HA after waking
           rtc_store::save(snap);
           ESP_LOGI("sleep", "Kept %u bytes of lists in RTC memory", (unsigned) snap.size());
+          if (s.charge.last > 0) rtc_store::save_battery(s.charge.last, s.charge.charging);
       - light.turn_off:
           id: backlight
           transition_length: 0s

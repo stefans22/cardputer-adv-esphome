@@ -275,6 +275,67 @@ struct LowBattery {
   }
 };
 
+// Guesses from the battery voltage whether the device is charging: the Cardputer-Adv has no charge-status pin.
+// The load hangs directly on the cell (no power path), so plugging in lifts the voltage at once by charge current x
+// internal resistance (tens of mV) and unplugging drops it. A jump counts once the next reading confirms it; a slow
+// rise or fall catches what the jumps miss. Fed every 5 s, only while no sound changes the load.
+// A charger never lets the voltage fall: SAG below the peak since charging was detected ends a wrong guess, so it
+// cannot keep the device awake on battery for long. Not detectable: a full battery plugged in while asleep.
+struct ChargeDetector {
+  static constexpr float JUMP = 0.025f;          // V between two readings
+  static constexpr float DRIFT = 0.015f;         // V over DRIFT_MS without a jump
+  static constexpr uint32_t DRIFT_MS = 300000;   // 5 min
+  static constexpr float SAG = 0.03f;            // V below the peak
+  bool charging = false;
+  float last = 0, base = 0, before = 0, peak = 0;
+  uint32_t base_ms = 0;
+  int pending = 0;  // direction of an unconfirmed jump
+  // quiet: no sound now or in the last seconds and not right after boot; sound changes the load as much as a charger
+  bool update(float v, uint32_t ms, bool quiet) {
+    bool was = charging;
+    if (!(v > 2.5f && v < 4.5f)) return false;  // NaN or implausible: ignore
+    if (!quiet || last == 0) {
+      restart(v, ms);
+    } else if (pending) {
+      float d = v - before;
+      if (pending > 0 ? d >= JUMP : d <= -JUMP) {
+        charging = pending > 0;
+        restart(v, ms);
+      }
+      pending = 0;
+      last = v;
+    } else if (v - last >= JUMP || last - v >= JUMP) {
+      pending = v > last ? 1 : -1;
+      before = last;
+      last = v;
+    } else {
+      last = v;
+      if (ms - base_ms >= DRIFT_MS) {
+        if (v - base >= DRIFT) charging = true;
+        if (base - v >= DRIFT) charging = false;
+        restart(v, ms);
+      }
+    }
+    if (charging && quiet) {
+      if (!was || v > peak) peak = v;
+      if (v < peak - SAG) charging = false;
+    }
+    return charging != was;
+  }
+  // after deep sleep: compare the first readings with the voltage from before the sleep
+  void restore(float volts, bool was_charging) {
+    charging = was_charging;
+    last = base = peak = volts;
+    base_ms = 0;
+    pending = 0;
+  }
+  void restart(float v, uint32_t ms) {
+    last = base = v;
+    base_ms = ms;
+    pending = 0;
+  }
+};
+
 struct State {
   static constexpr uint8_t ROWS = 5;  // rows per page in list views
   static constexpr size_t INPUT_LIMIT = 64;
@@ -285,6 +346,7 @@ struct State {
   std::string input;
   size_t caret = 0;    // text cursor in input (abc mode)
 
+  ChargeDetector charge;
   std::vector<Favorite> favorites;
   bool favorites_from_ha = false;
   std::vector<Player> players;
