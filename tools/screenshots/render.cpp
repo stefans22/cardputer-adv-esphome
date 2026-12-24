@@ -38,6 +38,7 @@ int main(int argc, char **argv) {
     s.open_tab(View::Music);
   } else {
     s.cursor = 0;
+    s.charge.charging = true;  // shows the charging bolt behind the battery level
   }
   Display it;
   draw(it, s, t, st, 0);

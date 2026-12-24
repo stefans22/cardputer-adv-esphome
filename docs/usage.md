@@ -39,7 +39,7 @@ connected) or on implausible readings. A key wakes it again; without charging it
 
 ## Charging
 
-A lightning icon next to the battery level shows that the device is charging; Home Assistant gets the same as the
+A dark amber lightning bolt behind the battery level shows that the device is charging; Home Assistant gets the same as the
 "Charging" sensor. The Cardputer-Adv has no charge-status pin, so the firmware guesses from the battery voltage:
 plugging in lifts it by a few tens of millivolts, unplugging drops it. The icon appears about 10 seconds after
 plugging in, not while sound plays and not in the first 30 seconds after waking. A battery that is already full

@@ -111,12 +111,12 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
     x -= 38;
   }
   if (st.has_battery) {
+    // charging (guessed from the voltage, see ChargeDetector): a dark amber bolt behind the level; the text edges
+    // blend with the bar color, which outlines the text on the bolt
+    const Color bolt(0x8C6400);
+    if (s.charge.charging) it.print(x - 15, 1, t.icons, bolt, TextAlign::TOP_CENTER, utf8(0xF0241).c_str(), t.bar);
     it.printf(x, 2, t.small, t.text, t.bar, TextAlign::TOP_RIGHT, "%.0f%%", st.battery);
     x -= 34;
-    if (s.charge.charging) {  // guessed from the voltage, see ChargeDetector
-      it.print(x, 1, t.icons, t.accent, TextAlign::TOP_RIGHT, utf8(0xF0241).c_str(), t.bar);
-      x -= 14;
-    }
   }
   for (int i = 0; i < 3; i++) {  // Wi-Fi as three bars, grey when disconnected
     int h = 4 + 3 * i;
