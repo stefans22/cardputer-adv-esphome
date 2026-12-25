@@ -1,4 +1,4 @@
-# Bluetooth keyboard for tablets and phones without Home Assistant (ADR 0015): Ctrl + B starts it, G0 ends it.
+# Bluetooth keyboard for tablets and phones without Home Assistant (ADR 0015): started from the last tab, G0 ends it.
 # Key codes in include/hid_keys.h. Bluetooth is loaded only in between, and never together with audio.
 ble_keyboard:
   id: ble_kbd
@@ -7,6 +7,7 @@ ble_keyboard:
         auto &s = ui::state();
         s.keyboard = static_cast<ui::Keyboard>(id(ble_kbd).status());
         s.keyboard_code.clear();
+        s.latched = 0;
         id(mp).set_blocked(id(ble_kbd).is_active());
         id(last_activity) = millis();
         if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();  // e.g. for the pairing code
@@ -14,11 +15,9 @@ ble_keyboard:
   on_key:  # pressed and released, only while the keyboard is on
     - lambda: |-
         auto &s = ui::state();
-        ui::Input in = ui::decode(x, s.mods);
-        if (pressed && (s.mods & ui::CTRL) && (in.key == ui::Key::Escape || in.ch == '`')) {  // sleep, as everywhere
-          id(go_to_sleep).execute();
-          return;
-        }
+        ui::Layer layer = s.layer();
+        uint8_t mods = pressed ? s.take_mods(x) : 0;  // the release needs none
+        ui::Input in = ui::decode(x, mods);
         if (s.keyboard == ui::Keyboard::Passkey) {
           if (!pressed) return;
           if (s.code_key(in)) id(ble_kbd).enter_passkey(atoi(s.keyboard_code.c_str()));
@@ -27,9 +26,10 @@ ble_keyboard:
         }
         auto send = [](hid::Stroke k) { id(ble_kbd).send(k.mods, k.usage); };
         if (pressed)
-          hid::typer().press(x, s.mods, send);
+          hid::typer().press(x, mods, send);
         else
           hid::typer().release(x, send);
+        if (s.layer() != layer) id(screen).update();  // a tapped modifier is used up
 
 script:
   - id: keyboard_start
@@ -56,15 +56,6 @@ script:
           }
           hid::typer().held = 0;
           id(ble_kbd).start(id(battery_level).has_state() ? id(battery_level).state : 100);
-
-binary_sensor:
-  - id: !extend key_ptt
-    filters:
-      # G0 ends the keyboard; the press does not reach push-to-talk
-      - lambda: |-
-          if (!x || ui::state().keyboard == ui::Keyboard::Off) return x;
-          id(ble_kbd).stop();
-          return false;
 
 ota:
   - id: !extend ota_esphome

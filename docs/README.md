@@ -11,7 +11,7 @@
 
 | Stage | Content | Status |
 |---|---|---|
-| 1 | Base: board, display, keyboard, NAV/abc modes | done |
+| 1 | Base: board, display, keyboard | done |
 | 2 | Favorites dashboard and music control | done |
 | 3 | Push-to-talk | done |
 | – | Media player for podcasts | done, headphones untested |
@@ -20,6 +20,7 @@
 | – | Deep sleep with wake-up on keys | done, sleep current not measured |
 | – | Infrared transmitter for televisions | built, not tested on the device |
 | – | Bluetooth keyboard for tablets and phones | done |
+| – | Keyboard layers, control view for colors and players, Apple TV remote | built, not tested on the device |
 
 ## Architecture decision records
 
@@ -38,5 +39,6 @@
 - [0013 Infrared through Home Assistant](adr/0013-infrared-through-home-assistant.md)
 - [0014 Text fields on TVs](adr/0014-text-fields-on-tvs.md)
 - [0015 Bluetooth keyboard with NimBLE, loaded on demand](adr/0015-bluetooth-keyboard.md)
+- [0016 Keyboard layers, and only Space switches](adr/0016-keyboard-layers.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

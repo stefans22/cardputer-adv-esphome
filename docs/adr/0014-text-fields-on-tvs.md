@@ -20,7 +20,7 @@ in the database for 10 days by default, including the data of action calls.
   are not events. The integration calls the handler of `apple_tv.set_keyboard_text` directly, because a normal action
   call fires an event with its data. The firmware does not log keys in this view.
 - **No interruption:** the view opens by itself only from the favorites and the music view, otherwise it is an extra
-  tab. If the field closes while there is unsent text, the view stays, so that the next keys do not toggle favorites.
+  tab (since ADR 0016 the last tab, and the remote switches as well). If the field closes while there is unsent text, the view stays, so that the next keys do not toggle favorites.
 - **Protocol number unchanged:** old firmware lacks `set_text_field` and is left alone, an old integration never sends
   it.
 

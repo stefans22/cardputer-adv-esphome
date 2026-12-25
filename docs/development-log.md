@@ -103,3 +103,10 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
   makes up a PIN and submits it. Now the phone shows the code and the Cardputer takes the input.
 - Free heap in Home Assistant while switching the keyboard on and off: 149 KB on, up to 213 KB right after turning it off,
   then 197 KB, the same after every round.
+
+## Keyboard layers
+
+- `remote.send_command` waits 0.4 s after every command by default, too slow for arrow keys in a row; the integration
+  sends `delay_secs: 0`.
+- A template binary sensor without an initial state does not count its first press as a change, so Opt would have been
+  ignored once after every boot. It gets an initial state on boot.

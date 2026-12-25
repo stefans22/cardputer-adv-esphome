@@ -6,7 +6,7 @@ i2s_audio:
   - id: i2s_bus
     i2s_bclk_pin: GPIO41
     i2s_lrclk_pin: GPIO43
-    # Microphone and speaker share the bus but never run at the same time: G0 stops the speaker before the
+    # Microphone and speaker share the bus but never run at the same time: Opt stops the speaker before the
     # microphone starts. full_duplex would work too, but costs RAM and forces both onto one slot configuration.
 
 audio_dac:
@@ -31,7 +31,7 @@ microphone:
     bits_per_sample: 32bit
     channel: left  # the codec puts the same mono signal on both channels
     on_data:
-      # peak level for diagnostics, reported when G0 is released
+      # peak level for diagnostics, reported when the talk key is released
       - lambda: |-
           const int32_t *smp = reinterpret_cast<const int32_t *>(x.data());  // the top 16 bits count
           for (size_t i = 0; i < x.size() / 4; i++) {
@@ -61,7 +61,8 @@ voice_assistant:
   # The answer streams over the API, not via URL, so the device never needs to reach HA over HTTP(S)
   speaker: spk_announce
   on_listening:
-    - lambda: ui::state().voice = ui::Voice::Listening;
+    # may still arrive after the recording was discarded
+    - lambda: if (id(ptt_recording)) ui::state().voice = ui::Voice::Listening;
     - script.execute: ptt_redraw
   on_stt_vad_end:
     - lambda: ui::state().ptt_stop();
@@ -110,6 +111,9 @@ number:
 
 esphome:
   on_boot:
+    - priority: 800
+      then:
+        - lambda: id(key_ptt).publish_initial_state(false);  # otherwise the first press does not count as a change
     - priority: -100
       then:
         - lambda: id(spk).set_volume(id(spk_volume).state / 100.0f);  // the speaker starts at 100 % = +32 dB
@@ -157,6 +161,12 @@ globals:
   - id: paused_for_ptt
     type: bool
     initial_value: "false"
+  - id: ptt_ms  # Opt was pressed
+    type: uint32_t
+    initial_value: "0"
+  - id: ptt_recording
+    type: bool
+    initial_value: "false"
   - id: mic_peak
     type: int
     initial_value: "0"
@@ -172,7 +182,7 @@ sensor:
     update_interval: never
 
 script:
-  # Emergency stop (Ctrl + Space): playback, spoken answer, speaker and microphone off
+  # Emergency stop (hold G0): playback, spoken answer, speaker and microphone off
   - id: stop_all
     then:
       - lambda: id(paused_for_ptt) = false;
@@ -180,6 +190,17 @@ script:
       - media_player.stop: mp_speaker
       - microphone.stop_capture: mic
       - speaker.stop: spk
+  - id: home_held
+    mode: restart
+    then:
+      - delay: 1s
+      - logger.log: "Emergency stop"
+      - lambda: |-
+          id(ptt_recording) = false;
+          ui::state().talking = false;
+          ui::state().voice = ui::Voice::Idle;
+      - script.execute: stop_all
+      - component.update: screen
   # Resume the paused playback after the voice request
   - id: ptt_resume
     then:
@@ -195,20 +216,15 @@ script:
           id(last_activity) = millis();  // keep the backlight on while talking or answering
           id(last_input) = millis();
           id(screen).update();
-
-binary_sensor:
-  # G0: held at power-on = download mode, afterwards free as the talk key
-  - platform: gpio
-    id: key_ptt
-    name: Talk key
-    pin:
-      number: GPIO0
-      inverted: true
-      mode: INPUT_PULLUP
-      ignore_strapping_warning: true
-    filters:
-      - delayed_on: 30ms
-    on_press:
+  # Opt pressed: record. The view changes only after 300 ms, so tapping Opt by mistake leaves everything as it was.
+  - id: ptt_begin
+    mode: restart
+    then:
+      - lambda: |-
+          id(ptt_ms) = millis();
+          id(ptt_recording) = false;
+          id(last_activity) = id(last_input) = millis();
+          if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
       # Pause playback for the voice request (media player from media_player.yaml)
       - if:
           condition:
@@ -240,18 +256,88 @@ binary_sensor:
                 condition:
                   speaker.is_stopped: spk
                 timeout: 1s
+      - if:
+          condition:
+            lambda: return !id(key_ptt).state;  # released while the speaker was still stopping
+          then:
+            - script.execute: ptt_resume
+            - script.stop: ptt_begin
       - lambda: |-
-          id(last_activity) = millis();
-          id(last_input) = millis();
-          if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
+          id(ptt_recording) = true;
           ui::state().ptt_start();
-          id(screen).update();
       - microphone.unmute: mic
       - voice_assistant.start:
-    # voice_assistant.stop would abort the pipeline instead of finishing the audio (ESPHome 2026.11 sends no end of
-    # audio). Mute the microphone instead: HA hears silence and ends the recording via VAD.
-    on_release:
+      - wait_until:
+          condition:
+            lambda: return millis() - id(ptt_ms) >= 300;
       - lambda: |-
-          id(mic_level).publish_state(id(mic_peak) > 0 ? 20.0f * log10f(id(mic_peak) / 32768.0f) : -96.0f);
-          id(mic_peak) = 0;
-      - microphone.mute: mic
+          ui::state().ptt_show();
+          id(screen).update();
+      # If the release gets lost on the way from the keyboard, the microphone must not stay on
+      - delay: 60s
+      - lambda: id(key_ptt).publish_state(false);
+  - id: ptt_end
+    then:
+      - lambda: ui::state().talking = false;
+      - if:
+          condition:
+            lambda: return id(ptt_recording);
+          then:
+            # voice_assistant.stop would abort the pipeline instead of finishing the audio (ESPHome 2026.11 sends no
+            # end of audio). Mute the microphone instead: HA hears silence and ends the recording via VAD.
+            - microphone.mute: mic
+            - lambda: |-
+                id(mic_level).publish_state(id(mic_peak) > 0 ? 20.0f * log10f(id(mic_peak) / 32768.0f) : -96.0f);
+                id(mic_peak) = 0;
+            - if:
+                condition:
+                  lambda: return millis() - id(ptt_ms) < 300;
+                then:  # only tapped: discard
+                  - script.stop: ptt_begin
+                  - voice_assistant.stop:
+                  - lambda: |-
+                      id(ptt_recording) = false;
+                      ui::state().voice = ui::Voice::Idle;
+                  - wait_until:
+                      condition:
+                        not:
+                          microphone.is_capturing: mic
+                      timeout: 1s
+                  - script.execute: ptt_resume
+            - component.update: screen
+
+binary_sensor:
+  # Talk key: Opt, forwarded from the keyboard (ui.yaml)
+  - platform: template
+    id: key_ptt
+    name: Talk key
+    on_press:
+      - script.execute: ptt_begin
+    on_release:
+      - script.execute: ptt_end
+  # G0: back to the favorites, held for a second everything goes silent. Held at power-on = download mode.
+  - platform: gpio
+    id: key_home
+    internal: true
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on: 30ms
+    on_press:
+      - lambda: |-
+          id(last_activity) = id(last_input) = millis();
+          if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
+          auto &s = ui::state();
+          if (s.keyboard != ui::Keyboard::Off) id(ble_kbd).stop();
+          s.home();
+          if (s.active_entity_changed) {
+            s.active_entity_changed = false;
+            id(ha_active).execute();
+          }
+          id(screen).update();
+      - script.execute: home_held
+    on_release:
+      - script.stop: home_held

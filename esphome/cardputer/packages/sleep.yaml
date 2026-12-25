@@ -1,4 +1,4 @@
-# Deep sleep after sleep_timeout_min minutes without input (not while charging), or right away with Ctrl + Esc key.
+# Deep sleep after sleep_timeout_min minutes without input (not while charging).
 # Wakes on any key (TCA8418 interrupt on GPIO11, 3.3 kΩ pull-up on the board) or G0. Waking is a reboot:
 # Wi-Fi and the API take a few seconds, then Home Assistant resends everything (hello event).
 # The motion sensor cannot wake the device, its interrupt pins are not connected.

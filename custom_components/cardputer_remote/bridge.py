@@ -21,7 +21,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITES_LABEL, CONF_SEARCH_LABEL, DOMAIN, PROTOCOL
-from .entries import command_action, entry as format_entry, join
+from .entries import command_action, detail, entry as format_entry, join
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,8 +36,8 @@ class Bridge:
         self.entry = entry
         self.online = False  # a compatible device has said hello and no message to it has failed since
         self.language = "en"
-        self.player = ""  # shown in the music view
-        self.entity = ""  # opened from the search
+        self.player = ""  # shown in the music or control view
+        self.entity = ""  # opened in the control view
         self._sent: dict[str, Any] = {}  # last content per action, to send only changes
         self._command_lock = asyncio.Lock()  # one after the other: steps start from the current state
         self._unwatch: CALLBACK_TYPE | None = None
@@ -194,6 +194,8 @@ class Bridge:
         searchable = self._states(self._labelled(CONF_SEARCH_LABEL) | self._labelled(CONF_FAVORITES_LABEL))
         entities = [join(s.entity_id, s.name, s.domain) for s in searchable[:MAX_ENTITIES]]
         await self._send_changed("set_entities", {"items": entities})
+        tvs = [join(s.entity_id, s.name, player) for player, s in self._tvs()]
+        await self._send_changed("set_tvs", {"items": tvs}, optional=True)
         await self._send_text_field()
 
     async def _send_favorites(self) -> None:
@@ -202,12 +204,10 @@ class Bridge:
 
     async def _send_detail(self) -> None:
         if state := self.hass.states.get(self.entity):
-            await self._send_changed("set_detail", {"item": format_entry(state, self.language)})
+            await self._send_changed("set_detail", {"item": detail(state, self.language)})
 
     async def _send_text_field(self) -> None:
         """The text field that is open on a TV; the one opened last if there are several, empty if there is none."""
-        if not self.hass.services.has_service("esphome", self._esphome_action("set_text_field") or ""):
-            return  # firmware 2.0 does not have it and works without
         keyboards = self._keyboards()
         focused = [state for state in self._states(keyboards) if state.state == "on"]
         data = {"entity": "", "name": ""}
@@ -215,7 +215,7 @@ class Bridge:
             entity_id = max(focused, key=lambda state: state.last_changed).entity_id
             config_entry = self.hass.config_entries.async_get_entry(keyboards[entity_id])
             data = {"entity": entity_id, "name": config_entry.title if config_entry else entity_id}
-        await self._send_changed("set_text_field", data)
+        await self._send_changed("set_text_field", data, optional=True)
 
     async def _send_now_playing(self) -> None:
         if not (state := self.hass.states.get(self.player)):
@@ -237,7 +237,10 @@ class Bridge:
             data["position"] += (dt_util.utcnow() - updated_at).total_seconds()
         await self._send_changed("set_now_playing", data, key)
 
-    async def _send_changed(self, action: str, data: dict[str, Any], key: Any = None) -> None:
+    async def _send_changed(self, action: str, data: dict[str, Any], key: Any = None, optional: bool = False) -> None:
+        """optional: older firmware does not have this action and works without."""
+        if optional and not self.hass.services.has_service("esphome", self._esphome_action(action) or ""):
+            return
         key = key or data
         if self.online and self._sent.get(action) != key:
             self._sent[action] = key
@@ -275,18 +278,30 @@ class Bridge:
 
     def _keyboards(self) -> dict[str, str]:
         """Sensors for an open text field and their config entry, of every Apple TV with a labelled entity."""
+        return {
+            e.entity_id: e.config_entry_id
+            for e in self._apple_tv_entries()
+            if e.translation_key == "keyboard_focused" and e.config_entry_id
+        }
+
+    def _apple_tv_entries(self) -> list[er.RegistryEntry]:
+        """All entities of every Apple TV with a labelled entity."""
         labelled = self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL)
         entries = [e for e in er.async_get(self.hass).entities.values() if e.platform == "apple_tv"]
         allowed = {e.config_entry_id for e in entries if e.entity_id in labelled}
-        return {
-            e.entity_id: e.config_entry_id
-            for e in entries
-            if e.translation_key == "keyboard_focused" and e.config_entry_id in allowed
-        }
+        return [e for e in entries if e.config_entry_id in allowed]
+
+    def _tvs(self) -> list[tuple[str, State]]:
+        """Media player and state of the remote of these Apple TVs."""
+        entries = self._apple_tv_entries()
+        players = {e.config_entry_id: e.entity_id for e in entries if e.domain == "media_player"}
+        remotes = {e.entity_id: e.config_entry_id for e in entries if e.domain == "remote"}
+        return [(players.get(remotes[s.entity_id], ""), s) for s in self._states(remotes)]
 
     def _allowed(self) -> set[str]:
         """The device may only see and control these."""
-        return self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL) | self._players()
+        remotes = {state.entity_id for _, state in self._tvs()}
+        return self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL) | self._players() | remotes
 
     def _states(self, entity_ids: Iterable[str]) -> list[State]:
         states = [state for entity_id in entity_ids if (state := self.hass.states.get(entity_id))]

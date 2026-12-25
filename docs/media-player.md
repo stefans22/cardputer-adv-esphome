@@ -31,5 +31,5 @@ reaches Home Assistant on TCP 8123 and Music Assistant's stream port, and Music 
 
 ## Push-to-talk during playback
 
-G0 pauses playback, waits until the mixer inputs have stopped, stops the speaker and then starts the microphone.
+The talk key (Opt) pauses playback, waits until the mixer inputs have stopped, stops the speaker and then starts the microphone.
 After the answer, playback resumes.

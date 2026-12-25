@@ -40,7 +40,7 @@ api:
             ui::state().set_entities(items);
             ESP_LOGI("ui", "%u entities for the search", (unsigned) ui::state().entities.size());
             if (ui::state().view == ui::View::Search) id(screen).update();
-    # State of the entity opened from the search, same format as set_favorites
+    # State of the entity in the control view, same format as set_favorites; lights add ";color;kelvin/percent"
     - action: set_detail
       variables:
         item: string
@@ -59,7 +59,7 @@ api:
       then:
         - lambda: |-
             ui::NowPlaying n{play_state, title, artist, album, position, duration, volume, millis()};
-            if (ui::state().set_now_playing(player, n) && ui::state().view == ui::View::Music) id(screen).update();
+            if (ui::state().set_now_playing(player, n) && ui::state().shows_media()) id(screen).update();
     # Answer to a typed question (event cardputer_question)
     - action: set_answer
       variables:
@@ -74,6 +74,14 @@ api:
             s.voice = error ? ui::Voice::Error : ui::Voice::Idle;
             id(screen).update();
 
+    # Apple TVs for the remote, one entry "remote entity;name;media player" each
+    - action: set_tvs
+      variables:
+        items: string[]
+      then:
+        - lambda: |-
+            ui::state().set_tvs(items);
+            id(screen).update();
     # Text field that is open on a TV, empty = none
     - action: set_text_field
       variables:
@@ -154,15 +162,15 @@ script:
                   # Version of this interface; must match PROTOCOL in custom_components/cardputer_remote/const.py
                   protocol: "2"
                   language: ${language}
-                  player: !lambda return ui::state().active_player();
+                  player: !lambda return ui::state().shown_player();
                   entity: !lambda return ui::state().active_entity();
-  # Another player is shown, or an entity from the search was opened or closed: HA sends its state
+  # Another player is shown, or the control view was opened or closed: HA sends the state
   - id: ha_active
     then:
       - homeassistant.event:
           event: esphome.cardputer_active
           data:
-            player: !lambda return ui::state().active_player();
+            player: !lambda return ui::state().shown_player();
             entity: !lambda return ui::state().active_entity();
   - id: ha_cmd
     mode: queued

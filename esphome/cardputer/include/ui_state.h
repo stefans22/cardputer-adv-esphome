@@ -21,8 +21,10 @@ inline const char *tr(const char *en, const char *de) { return language() == Lan
 
 enum Mod : uint8_t { FN = 1, SHIFT = 2, CTRL = 4, OPT = 8, ALT = 16 };
 enum class Key : uint8_t { None, Char, Enter, Tab, Backspace, Delete, Escape, Up, Down, Left, Right, Modifier };
-enum class Mode : uint8_t { NAV, ABC };
-enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Text };
+// Keyboard layers as printed on the keys (ADR 0016). Every view puts Fn or Abc on top, modifiers bring up the others.
+enum class Layer : uint8_t { Fn, Abc, Shift, Ctrl, Opt, Alt };
+// Targets: choice between the Apple TV (Tv, or Text while a text field is open there) and the Bluetooth keyboard
+enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Targets, Tv, Text };
 // Push-to-talk phases
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 // Bluetooth keyboard, same order as ble_keyboard::Status
@@ -32,6 +34,7 @@ struct Input {
   Key key = Key::None;
   char ch = 0;      // only for Key::Char
   bool fn = false;  // pressed with Fn (tells Fn+arrow apart from the plain key)
+  uint8_t mods = 0;  // all modifiers that apply to this key
 };
 
 // TCA8418 as 7 rows x 8 columns, index = row * 8 + column.
@@ -55,6 +58,7 @@ inline char base_char(uint8_t key_number, bool shift) {
 inline Input decode(uint8_t key_number, uint8_t mods) {
   Input in;
   in.fn = mods & FN;
+  in.mods = mods;
   char c = base_char(key_number, false);
   if (c == 0) return in;
   if (c >= 1 && c <= 5) { in.key = Key::Modifier; return in; }
@@ -103,6 +107,8 @@ inline const char *view_name(View v) {
     case View::Music: return "Music";
     case View::Search: return "Search";
     case View::Assist: return "Assist";
+    case View::Targets: return "Targets";
+    case View::Tv: return "TV";
     case View::Text: return "Text";
   }
   return "";
@@ -115,8 +121,13 @@ struct Favorite {
   std::string entity, name, icon, state, text;  // text: ready-made status text from HA, e.g. "80 %"
   float level = 0;                              // main value (brightness %, target temperature, volume %, position %),
                                                 // -1 if unknown
+  // Only in the control view of a light:
+  int color = -2;   // position in the palette (COLORS in ui_draw.h), -1 = another color or white, -2 = not supported
+  int kelvin = -1;  // color temperature, 0 = not in use, -1 = not supported
+  float white = 0;  // the same as percent of the light's range
 };
 struct Player { std::string entity, name; };
+struct Tv { std::string remote, name, player; };  // Apple TV: remote entity, name, media player
 struct NowPlaying {
   std::string state, title, artist, album;
   float position = 0, duration = 0, volume = 0;  // seconds, seconds, 0..1
@@ -135,12 +146,19 @@ inline std::vector<std::string> split(const std::string &s, char sep = ';') {
 
 inline std::string domain_of(const std::string &entity) { return entity.substr(0, entity.find('.')); }
 
-// Entry "entity_id;name;icon;state;text;value" (state onwards optional, as in the YAML fallback)
+// Entry "entity_id;name;icon;state;text;value" (state onwards optional, as in the YAML fallback); lights in the control
+// view add ";color;kelvin/percent"
 inline Favorite parse_favorite(const std::string &item) {
   auto f = split(item);
-  f.resize(6);
+  f.resize(8);
   Favorite fav{f[0], f[1].empty() ? f[0] : f[1], f[2], f[3], f[4]};
   fav.level = f[5].empty() ? -1 : std::strtof(f[5].c_str(), nullptr);
+  if (!f[6].empty()) fav.color = atoi(f[6].c_str());
+  size_t slash = f[7].find('/');
+  if (slash != std::string::npos) {
+    fav.kelvin = atoi(f[7].c_str());
+    fav.white = std::strtof(f[7].c_str() + slash + 1, nullptr);
+  }
   return fav;
 }
 
@@ -174,7 +192,7 @@ constexpr IconCode ICONS[] = {
     {"play", 0xF040A}, {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
     {"volume-high", 0xF057E}, {"chevron-left", 0xF0141}, {"chevron-right", 0xF0142},
     {"microphone", 0xF036C}, {"robot-outline", 0xF167A}, {"alert-circle-outline", 0xF05D6}, {"magnify", 0xF0349},
-    {"keyboard", 0xF030C},
+    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF},
 };
 
 inline uint32_t icon_code(const std::string &name) {
@@ -344,12 +362,74 @@ struct ChargeDetector {
 struct State {
   static constexpr uint8_t ROWS = 5;  // rows per page in list views
   static constexpr size_t INPUT_LIMIT = 64;
-  Mode mode = Mode::NAV;
   View view = View::Favorites;
-  uint8_t mods = 0;
+  uint32_t now_ms = 0;  // millis() of the current key, set before every call that handles one
   uint8_t cursor = 0;  // selected favorite
   std::string input;
-  size_t caret = 0;    // text cursor in input (abc mode)
+  size_t caret = 0;    // text cursor in input
+
+  // ---------- Modifiers and layers ----------
+  // A modifier applies while it is held, or tapped once for the next key. A second tap or LATCH_MS end that.
+  static constexpr uint32_t TAP_MS = 400, LATCH_MS = 5000;
+  uint8_t mods = 0;     // held
+  uint8_t latched = 0;  // tapped, for the next key
+  uint8_t tapping = 0;  // held modifier that no other key has used yet
+  uint32_t mod_ms = 0;  // when it was pressed or latched
+
+  bool bluetooth_typing() const { return keyboard != Keyboard::Off && keyboard != Keyboard::Failed; }
+  // Input fields; everywhere else letters open the search
+  bool has_input() const { return view == View::Search || view == View::Assist || view == View::Text; }
+  // Views with Fn on top: arrows and Esc work directly. The search does not need the characters on these keys.
+  bool fn_on_top() const { return !bluetooth_typing() && view != View::Assist && view != View::Text; }
+
+  Layer layer() const {
+    if (talking) return Layer::Opt;
+    uint8_t m = mods | latched;
+    if (bluetooth_typing()) {
+      if (m & CTRL) return Layer::Ctrl;
+      if (m & OPT) return Layer::Opt;
+      if (m & ALT) return Layer::Alt;
+    }
+    if (m & FN) return Layer::Fn;
+    if (m & SHIFT) return Layer::Shift;
+    return fn_on_top() ? Layer::Fn : Layer::Abc;
+  }
+
+  // Modifier pressed or released. Returns true if another layer is on top now.
+  bool set_mod(Mod m, bool on, uint32_t now) {
+    Layer before = layer();
+    if (on) {
+      mods |= m;
+      tapping = m;
+      mod_ms = now;
+    } else {
+      mods &= ~m;
+      // Ctrl, Alt and Opt only mean something to a Bluetooth device; Fn changes nothing where it is on top anyway
+      bool useful = bluetooth_typing() || m == SHIFT || (m == FN && !fn_on_top());
+      if (tapping == m && useful && now - mod_ms < TAP_MS) {
+        latched ^= m;
+        mod_ms = now;
+      }
+      tapping = 0;
+    }
+    return layer() != before;
+  }
+
+  // Call regularly: forgets a tapped modifier after a while. Returns true if another layer is on top now.
+  bool expire_mods(uint32_t now) {
+    if (!latched || now - mod_ms < LATCH_MS) return false;
+    Layer before = layer();
+    latched = 0;
+    return layer() != before;
+  }
+
+  // Modifiers for the key that was just pressed; uses up the tapped ones unless the key is a modifier itself
+  uint8_t take_mods(uint8_t key_number) {
+    if (decode(key_number, 0).key == Key::Modifier) return 0;
+    uint8_t m = mods | latched;
+    latched = tapping = 0;
+    return m;
+  }
 
   ChargeDetector charge;
   std::vector<Favorite> favorites;
@@ -379,10 +459,14 @@ struct State {
     chat_scroll = 0;
   }
 
-  // G0 pressed: switch to the Assist tab and listen
+  bool talking = false;  // Opt is held to talk
   void ptt_start() {
-    if (view != View::Assist) open_tab(View::Assist);
+    talking = true;
     voice = Voice::Listening;
+  }
+  // Only once it is clear that Opt was not just tapped
+  void ptt_show() {
+    if (view != View::Assist) open_tab(View::Assist);
   }
   // HA detected the end of speech
   void ptt_stop() {
@@ -395,9 +479,7 @@ struct State {
   bool player_changed = false;
   bool has_question = false;  // typed question for the assistant
   std::string question;
-  bool stop_audio = false;    // emergency stop (Ctrl + Space)
-  bool sleep_requested = false;  // Ctrl + Esc key: deep sleep now
-  bool active_entity_changed = false;  // detail view opened/closed, HA should send the state
+  bool active_entity_changed = false;  // control view opened/closed, HA should send the state
 
   // ---------- Text field on a TV ----------
   enum class TextStatus : uint8_t { None, Sending, Sent, Failed };
@@ -407,6 +489,7 @@ struct State {
   TextStatus text_status = TextStatus::None;
   bool text_unsent = false;              // typed since the last Enter
   bool has_text = false;                 // output: tell HA that text_out is ready
+  View text_back = View::Tv;             // shown when the field closes, and after Esc
 
   // HA reports the open text field. Opens the view only from a list, never during typing, talking or adjusting.
   void set_text_field(const std::string &entity, const std::string &name) {
@@ -414,13 +497,14 @@ struct State {
     field_entity = entity;
     field_name = name;
     if (same) return;
+    text_draft.clear();
     if (view == View::Text) {
       // With unsent text the view stays: the next keys would otherwise toggle favorites
-      if (entity.empty() && !text_unsent) back_to_dashboard();
+      if (entity.empty() && !text_unsent) open_tab(text_back);
       return;
     }
-    bool list = view == View::Favorites || (view == View::Music && !player_list);
-    if (!entity.empty() && list && (voice == Voice::Idle || voice == Voice::Error)) open_tab(View::Text);
+    bool list = view == View::Favorites || (view == View::Music && !player_list) || view == View::Targets || view == View::Tv;
+    if (!entity.empty() && list && (voice == Voice::Idle || voice == Voice::Error)) open_text();
   }
 
   std::string take_text() {
@@ -439,7 +523,27 @@ struct State {
   // ---------- Bluetooth keyboard ----------
   Keyboard keyboard = Keyboard::Off;  // covers all views while it is on
   std::string keyboard_code;          // typed when pairing, shown by the tablet or phone
-  bool keyboard_requested = false;    // Ctrl + B
+  bool keyboard_requested = false;    // output: start it
+
+  // ---------- Apple TV remote ----------
+  uint8_t target = 0;             // selected in the Targets view: 0 Apple TV, 1 Bluetooth
+  std::vector<Tv> tvs;
+  size_t tv = 0;                  // the one the keys go to
+  View tv_back = View::Targets;   // where it was opened: Targets, Favorites or Search
+
+  // "remote entity;name;media player" each
+  void set_tvs(const std::vector<std::string> &items) {
+    std::string old = tv < tvs.size() ? tvs[tv].remote : "";
+    tvs.clear();
+    tv = 0;
+    for (const auto &i : items) {
+      auto f = split(i);
+      f.resize(3);
+      if (f[0] == old) tv = tvs.size();
+      if (!f[0].empty()) tvs.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2]});
+    }
+    if (tvs.empty() && view == View::Tv) home();
+  }
 
   // Key while the pairing code is entered. Returns true when it is complete and confirmed with Enter.
   bool code_key(const Input &in) {
@@ -454,8 +558,31 @@ struct State {
   std::vector<uint16_t> hits;  // indices into entities, best match first
   size_t hit_cursor = 0;
   std::string suggestion;      // rest of the best name matching the input (grey after the cursor)
-  Favorite detail;             // entity opened from the search in the control view
+  // ---------- Control view ----------
+  static constexpr uint32_t DIGIT_LOCK_MS = 500;
+  static constexpr int COLOR_COUNT = 9;
+  enum class Row : uint8_t { Level, Color, White };
+  Favorite detail;             // entity in the control view
   bool detail_active = false;
+  bool from_search = false;    // Esc leads back to the search
+  uint8_t row = 0;             // selected row, see rows()
+  uint32_t opened_ms = 0;      // digits set values only DIGIT_LOCK_MS later: a double press must not change anything
+
+  // What the control view can change; only lights have more than one row
+  std::vector<Row> rows() const {
+    std::vector<Row> r{Row::Level};
+    if (detail.color > -2) r.push_back(Row::Color);
+    if (detail.kelvin >= 0) r.push_back(Row::White);
+    return r;
+  }
+  Row selected_row() const {
+    auto r = rows();
+    return r[row < r.size() ? row : 0];
+  }
+  bool media_detail() const { return detail_active && domain_of(detail.entity) == "media_player"; }
+  bool shows_media() const { return view == View::Music || (view == View::Control && media_detail()); }
+  // Player whose title HA sends: the one in the control view, otherwise the one of the music tab
+  std::string shown_player() const { return media_detail() ? detail.entity : active_player(); }
 
   // One entry "entity_id;name;domain" each, at most MAX_ENTITIES
   void set_entities(const std::vector<std::string> &items) {
@@ -470,7 +597,7 @@ struct State {
     update_search();
   }
 
-  // State of the detail view, same format as the favorites
+  // State of the entity in the control view
   bool set_detail(const std::string &item) {
     Favorite f = parse_favorite(item);
     if (!detail_active || f.entity != detail.entity) return false;
@@ -561,9 +688,9 @@ struct State {
     if (active_player() != old) select_player(player);
   }
 
-  // Only for the active player; replies about a previously selected one are dropped.
+  // Only for the player on the display; replies about a previously selected one are dropped.
   bool set_now_playing(const std::string &entity, const NowPlaying &n) {
-    if (entity != active_player()) return false;
+    if (entity != shown_player()) return false;
     np = n;
     return true;
   }
@@ -587,14 +714,9 @@ struct State {
     return true;
   }
 
-  void set_mod(Mod m, bool on) { mods = on ? (mods | m) : (mods & ~m); }
-
-  void back_to_dashboard() {
-    close_detail();
-    mode = Mode::NAV;
-    view = View::Favorites;
-    input.clear();
-    caret = 0;
+  // G0, from everywhere: back to the start. Unfinished text stays in Assist and in the text field.
+  void home() {
+    open_tab(View::Favorites);
     cursor = 0;
   }
 
@@ -604,60 +726,89 @@ struct State {
     cursor = c < 0 ? 0 : (c >= n ? n - 1 : c);
   }
 
-  // Tabs in tab bar order; the control view belongs to Favorites
-  static int tab_index(View v) {
-    switch (v) {
+  // Tabs in tab bar order; the control view belongs to where it was opened
+  int tab_index() const {
+    switch (view == View::Tv ? tv_back : view) {
+      case View::Control: return from_search ? 1 : 0;
       case View::Search: return 1;
       case View::Assist: return 2;
       case View::Music: return 3;
-      case View::Text: return 4;
+      case View::Targets: case View::Text: return 4;
       default: return 0;
     }
   }
 
+  void open_detail(const Favorite &f, bool search) {
+    for (size_t i = 0; i < tvs.size(); i++) {
+      if (tvs[i].player != f.entity) continue;
+      tv = i;  // an Apple TV: its remote says more than the player
+      tv_back = search ? View::Search : View::Favorites;
+      view = View::Tv;
+      return;
+    }
+    detail = f;
+    detail_active = true;
+    from_search = search;
+    row = 0;
+    opened_ms = now_ms;
+    active_entity_changed = true;
+    if (media_detail()) np = NowPlaying{};
+    view = View::Control;
+  }
+
   void close_detail() {
     if (!detail_active) return;
+    if (media_detail()) np = NowPlaying{};
     detail_active = false;
     active_entity_changed = true;
   }
 
+  // Unfinished text, kept in RAM only while another view is open
+  std::string assist_draft, text_draft;
+
   void open_tab(View v) {
     close_detail();
+    if (view == View::Assist) assist_draft = input;
+    if (view == View::Text) text_draft = text_unsent && !field_entity.empty() ? input : "";
     view = v;
-    mode = (v == View::Search || v == View::Assist || v == View::Text) ? Mode::ABC : Mode::NAV;
-    input.clear();
-    caret = 0;
+    input = v == View::Assist ? assist_draft : v == View::Text ? text_draft : "";
+    caret = input.size();
+    history_pos = -1;
     player_list = false;
-    text_unsent = false;
+    text_unsent = v == View::Text && !input.empty();
     text_status = TextStatus::None;
+    if (v == View::Targets) target = tvs.empty() && field_entity.empty() ? 1 : 0;
+  }
+
+  // Text field on the TV; afterwards back to where it opened
+  void open_text() {
+    text_back = view == View::Favorites || view == View::Music || tvs.empty() ? view : View::Tv;
+    if (view != View::Tv) tv_back = View::Targets;
+    open_tab(View::Text);
   }
 
   // Returns true if the screen changes.
   bool handle(Input in) {
     if (in.key == Key::None || in.key == Key::Modifier) return false;
-    if ((mods & CTRL) && in.key == Key::Char && in.ch == ' ') {  // emergency stop, everywhere
-      stop_audio = true;
-      voice = Voice::Idle;
+    // Ctrl, Alt and Opt belong to the Bluetooth keyboard; here such a combination must not switch anything
+    if (talking || (in.mods & (CTRL | ALT | OPT))) return false;
+    if (in.key == Key::Tab) {  // next tab, with Shift the previous one
+      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Targets};
+      open_tab(order[(tab_index() + (in.mods & SHIFT ? 4 : 1)) % 5]);
       return true;
     }
-    // Ctrl + the Esc key (` with or without Fn): sleep now
-    if ((mods & CTRL) && (in.key == Key::Escape || (in.key == Key::Char && in.ch == '`'))) {
-      sleep_requested = true;
-      return false;
-    }
-    if ((mods & CTRL) && in.key == Key::Char && (in.ch == 'b' || in.ch == 'B')) {
-      keyboard_requested = true;
-      return false;  // drawn once Bluetooth has started
-    }
-    if (in.key == Key::Tab) {  // Tab always switches tabs; Text only while a text field is open
-      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Text};
-      int next = tab_index(view) + 1;
-      open_tab(order[next < (field_entity.empty() ? 4 : 5) ? next : 0]);
-      return true;
+    if (in.key == Key::Char && fn_on_top()) {  // the orange functions work without Fn
+      switch (in.ch) {
+        case ';': in.key = Key::Up; break;
+        case '.': in.key = Key::Down; break;
+        case ',': in.key = Key::Left; break;
+        case '/': in.key = Key::Right; break;
+        case '`': in.key = Key::Escape; break;
+      }
     }
     std::string before = input;
     size_t caret_before = caret;
-    bool redraw = mode == Mode::NAV ? handle_nav(in) : handle_abc(in);
+    bool redraw = has_input() ? handle_input(in) : handle_list(in);
     if (view == View::Search && (input != before || caret != caret_before)) update_search();
     if (view == View::Text && input != before) {
       text_unsent = true;
@@ -680,103 +831,180 @@ struct State {
     player_changed = true;
   }
 
-  bool handle_nav(Input in) {
-    // In NAV the arrow keys work without Fn.
-    if (in.key == Key::Char && !in.fn) {
-      switch (in.ch) {
-        case ';': in.key = Key::Up; break;
-        case '.': in.key = Key::Down; break;
-        case ',': in.key = Key::Left; break;
-        case '/': in.key = Key::Right; break;
-        case '`': in.key = Key::Escape; break;
-      }
+  // 1-9 = 10-90 %, 0 = 100 %
+  static float digit_value(char ch) { return ch == '0' ? 1.0f : (ch - '0') / 10.0f; }
+  static bool is_digit(const Input &in) { return in.key == Key::Char && in.ch >= '0' && in.ch <= '9'; }
+
+  // Views without an input field. Only Space switches anything; Enter and digits open (ADR 0016).
+  bool handle_list(const Input &in) {
+    bool letter = in.key == Key::Char && ((in.ch >= 'a' && in.ch <= 'z') || (in.ch >= 'A' && in.ch <= 'Z'));
+    if (letter && !player_list) {
+      if (view == View::Tv && !field_entity.empty()) open_text();
+      else open_tab(View::Search);
+      input.insert(caret++, 1, in.ch);
+      return true;
     }
-    if (view == View::Music) {
-      bool used = true;
-      bool redraw = handle_music(in, used);
-      if (used) return redraw;
+    switch (view) {
+      case View::Control: return handle_control(in);
+      case View::Music: return handle_music(in);
+      case View::Targets: return handle_targets(in);
+      case View::Tv: return handle_tv(in);
+      default: return handle_favorites(in);
     }
+  }
+
+  bool handle_favorites(const Input &in) {
     const Favorite *f = selected();
     switch (in.key) {
       case Key::Up: move(-1); return true;
       case Key::Down: move(1); return true;
       case Key::Left: case Key::Right:
-        // favorites: coarse steps (step), control view: fine steps (nudge, e.g. 1 %)
-        if (f) send(view == View::Control ? "nudge" : "step", f->entity, in.key == Key::Right ? 1 : -1);
+        if (f) send("step", f->entity, in.key == Key::Right ? 1 : -1);
         return false;  // the screen changes once HA sends the new state
       case Key::Enter:
-        if (view == View::Favorites && f) { view = View::Control; return true; }
-        if (view == View::Control && f) send("toggle", f->entity);
-        return false;
-      case Key::Escape: case Key::Backspace: case Key::Delete:
-        if (view == View::Control && detail_active) {  // back to the search, input kept
-          close_detail();
-          view = View::Search;
-          mode = Mode::ABC;
-          return true;
+        if (!f) return false;
+        open_detail(*f, false);
+        return true;
+      case Key::Escape: case Key::Backspace: case Key::Delete: home(); return true;
+      case Key::Char: {
+        if (in.ch == ' ' && f) send("toggle", f->entity);
+        size_t i = in.ch - '1';
+        if (!is_digit(in) || i >= favorites.size()) return false;
+        cursor = i;
+        open_detail(favorites[i], false);
+        return true;
+      }
+      default: return false;
+    }
+  }
+
+  bool handle_control(const Input &in) {
+    const std::string &e = detail.entity;
+    const int count = rows().size();
+    switch (in.key) {
+      case Key::Up: case Key::Down:
+        row = (row + (in.key == Key::Down ? 1 : count - 1)) % count;
+        return count > 1;
+      case Key::Left: case Key::Right: {
+        int dir = in.key == Key::Right ? 1 : -1;
+        switch (selected_row()) {
+          case Row::Level: send("nudge", e, dir); return false;
+          case Row::White: send("white_step", e, dir); return false;
+          case Row::Color:
+            return set_color(detail.color < 0 ? (dir > 0 ? 0 : COLOR_COUNT - 1) : (detail.color + dir + COLOR_COUNT) % COLOR_COUNT);
         }
-        if (view == View::Control || view == View::Music) { view = View::Favorites; return true; }
-        back_to_dashboard();
+        return false;
+      }
+      case Key::Escape: case Key::Backspace: case Key::Delete:
+        close_detail();
+        view = from_search ? View::Search : View::Favorites;  // selection and search text are still there
         return true;
       case Key::Char:
-        if (view == View::Control && in.ch >= '0' && in.ch <= '9') {
-          // 1-9 sets 10-90 %, 0 sets 100 %
-          if (f) send("set", f->entity, in.ch == '0' ? 1.0f : (in.ch - '0') / 10.0f);
-          return false;
-        }
-        if (view == View::Favorites && in.ch >= '1' && in.ch <= '9') {  // never switch a hidden one
-          size_t i = in.ch - '1';
-          if (i >= favorites.size()) return false;
-          cursor = i;
-          send("toggle", favorites[i].entity);
-          return true;
-        }
-        if ((in.ch >= 'a' && in.ch <= 'z') || (in.ch >= 'A' && in.ch <= 'Z')) {
-          open_tab(View::Search);
-          input.assign(1, in.ch);
-          caret = 1;
-          return true;
-        }
+        if (in.ch == ' ') send("toggle", e);
+        if (media_detail() && (in.ch == '[' || in.ch == ']')) send(in.ch == ']' ? "next" : "previous", e);
+        if (!is_digit(in) || now_ms - opened_ms < DIGIT_LOCK_MS) return false;
+        if (selected_row() == Row::Color) return in.ch != '0' && set_color(in.ch - '1');
+        send(selected_row() == Row::White ? "white" : "set", e, digit_value(in.ch));
         return false;
       default: return false;
     }
   }
 
-  // Music view. used=false: the key is not a music key, the general NAV layout applies.
-  // Returns like handle(): true if the screen changes right away.
-  bool handle_music(const Input &in, bool &used) {
+  // Shown at once, so that the next step starts from here
+  bool set_color(int i) {
+    detail.color = i;
+    send("color", detail.entity, i);
+    return true;
+  }
+
+  bool handle_targets(const Input &in) {
+    switch (in.key) {
+      case Key::Up: target = 0; return true;
+      case Key::Down: target = 1; return true;
+      case Key::Escape: case Key::Backspace: case Key::Delete: home(); return true;
+      case Key::Enter: return start_target();
+      case Key::Char:
+        if (in.ch != '1' && in.ch != '2') return false;
+        target = in.ch - '1';
+        start_target();
+        return true;
+      default: return false;
+    }
+  }
+
+  bool start_target() {
+    if (target == 1) {
+      keyboard_requested = true;
+      return false;  // drawn once Bluetooth has started
+    }
+    if (!field_entity.empty()) {
+      open_text();
+      return true;
+    }
+    if (tvs.empty()) return false;
+    tv_back = View::Targets;
+    view = View::Tv;
+    return true;
+  }
+
+  // Every key goes to the Apple TV; Enter confirms there. Esc leaves the view, nothing on the TV changes.
+  bool handle_tv(const Input &in) {
+    if (tv >= tvs.size()) return false;
+    const char *cmd = nullptr;
+    switch (in.key) {
+      case Key::Up: cmd = "up"; break;
+      case Key::Down: cmd = "down"; break;
+      case Key::Left: cmd = "left"; break;
+      case Key::Right: cmd = "right"; break;
+      case Key::Enter: cmd = "select"; break;
+      case Key::Backspace: case Key::Delete: cmd = "menu"; break;
+      case Key::Escape:
+        view = tv_back;
+        return true;
+      case Key::Char:
+        if (in.ch == ' ') cmd = "play_pause";
+        if ((in.ch == '[' || in.ch == ']') && tvs.size() > 1) {
+          tv = (tv + (in.ch == ']' ? 1 : tvs.size() - 1)) % tvs.size();
+          return true;
+        }
+        break;
+      default: break;
+    }
+    if (cmd) send(cmd, tvs[tv].remote);
+    return false;
+  }
+
+  bool handle_music(const Input &in) {
     std::string p = active_player();
     if (player_list) {
       switch (in.key) {
         case Key::Up: if (list_cursor > 0) list_cursor--; return true;
         case Key::Down: if (list_cursor + 1 < players.size()) list_cursor++; return true;
         case Key::Enter: select_player(list_cursor); player_list = false; return true;
-        case Key::Escape: case Key::Backspace: player_list = false; return true;
+        case Key::Escape: case Key::Backspace: case Key::Delete: player_list = false; return true;
         default: return false;  // ignore everything else while the picker is open
       }
     }
     switch (in.key) {
-      case Key::Up: send("step", p, 1); return false;
-      case Key::Down: send("step", p, -1); return false;
-      case Key::Left: send("previous", p); return false;
-      case Key::Right: send("next", p); return false;
+      case Key::Up: case Key::Down:
+        if (players.size() < 2) return false;
+        select_player(player + (in.key == Key::Down ? 1 : players.size() - 1));
+        return true;
+      case Key::Left: send("step", p, -1); return false;
+      case Key::Right: send("step", p, 1); return false;
       case Key::Enter:
         if (players.empty()) return false;
         player_list = true;
         list_cursor = player;
         return true;
+      case Key::Escape: case Key::Backspace: case Key::Delete: home(); return true;
       case Key::Char:
-        if (in.ch == ' ') { send("play_pause", p); return false; }
-        if (in.ch == '[' || in.ch == ']') {
-          if (players.size() < 2) return false;
-          select_player(in.ch == ']' ? player + 1 : player + players.size() - 1);
-          return true;
-        }
-        break;
-      default: break;
+        if (in.ch == ' ') send("play_pause", p);
+        if (in.ch == '[' || in.ch == ']') send(in.ch == ']' ? "next" : "previous", p);
+        if (is_digit(in)) send("set", p, digit_value(in.ch));
+        return false;
+      default: return false;
     }
-    used = false;
-    return false;
   }
 
   // Browse earlier questions: +1 = older, -1 = newer; past the newest comes the unfinished input
@@ -790,9 +1018,13 @@ struct State {
     return true;
   }
 
-  bool handle_abc(Input in) {
+  bool handle_input(const Input &in) {
     switch (in.key) {
-      case Key::Escape: back_to_dashboard(); return true;
+      case Key::Escape:  // the only key that discards the text
+        input.clear();
+        if (view == View::Text) open_tab(text_back);
+        else home();
+        return true;
       case Key::Enter:
         if (input.empty()) return false;
         if (view == View::Text) {  // the text stays for corrections: sending again replaces it on the TV
@@ -812,11 +1044,7 @@ struct State {
         if (view == View::Search) {  // open the selected match in the control view
           if (hits.empty()) return false;
           const Entity &e = entities[hits[hit_cursor]];
-          detail = Favorite{e.entity, e.name, "", "", "..."};
-          detail_active = true;
-          active_entity_changed = true;
-          view = View::Control;
-          mode = Mode::NAV;
+          open_detail(Favorite{e.entity, e.name, "", "", "..."}, true);
           return true;
         }
         ask(input);
@@ -828,7 +1056,6 @@ struct State {
         input.insert(caret++, 1, in.ch);
         return true;
       case Key::Backspace:
-        if (input.empty()) { back_to_dashboard(); return true; }  // empty field: back to favorites
         if (caret == 0) return false;
         input.erase(--caret, 1);
         return true;
@@ -851,7 +1078,7 @@ struct State {
         return true;
       case Key::Up:
         if (view == View::Assist) {
-          if (mods & SHIFT) { chat_scroll++; return true; }  // scroll the history, the view limits it
+          if (in.mods & SHIFT) { chat_scroll++; return true; }  // scroll the history, the view limits it
           return history_step(1);
         }
         if (view == View::Text) return false;
@@ -860,7 +1087,7 @@ struct State {
         return true;
       case Key::Down:
         if (view == View::Assist) {
-          if (mods & SHIFT) { if (chat_scroll > 0) chat_scroll--; return true; }
+          if (in.mods & SHIFT) { if (chat_scroll > 0) chat_scroll--; return true; }
           return history_step(-1);
         }
         if (view == View::Text) return false;

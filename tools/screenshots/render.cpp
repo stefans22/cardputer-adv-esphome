@@ -1,5 +1,5 @@
 // Draws example screens with the real include/ui_draw.h against the mock display (made-up data, English UI).
-// Usage: render <favorites|search|music|text|keyboard>
+// Usage: render <screen> [de]; screens see below
 #include <algorithm>
 #include <string>
 #include "ui_draw.h"
@@ -8,13 +8,14 @@ using namespace ui;
 
 int main(int argc, char **argv) {
   std::string screen = argc > 1 ? argv[1] : "favorites";
+  if (argc > 2) set_language(argv[2]);
   esphome::font::Font small{0}, normal{1}, big{2}, icons{3};
   Theme t{&small, &normal, &big, &icons, Color(0x202830u), Color(0x3D8BFDu), Color(0xFFFFFFu), Color(0x8A939Cu)};
   Status st{true, {}, true, 82.0f, -58.0f, true};
   State s;
   s.set_favorites({"light.living_room;Living room;;on;80 %;80", "light.kitchen;Kitchen;;off;off;0",
                    "climate.thermostat;Thermostat;;heat;20.8 °C;21.5", "lock.front_door;Front door;;locked;locked;0",
-                   "cover.blinds;Blinds;;open;40 %;40"});
+                   "cover.blinds;Blinds;;open;40 %;40", "media_player.tv;TV;television;on;on;"});
   s.set_entities({"light.living_room;Living room;light", "light.living_room_lamp;Living room lamp;light",
                   "switch.olive_tree_lights;Olive tree lights;switch", "cover.living_room_blinds;Living room blinds;cover",
                   "light.kitchen;Kitchen;light"});
@@ -29,7 +30,55 @@ int main(int argc, char **argv) {
   np.volume = 0.4f;
   s.set_now_playing("media_player.kitchen", np);
 
-  if (screen == "search") {
+  s.set_tvs({"remote.tv;Living room;media_player.apple_tv"});
+  auto starts = [&](const char *p) { return screen.rfind(p, 0) == 0; };
+  auto open = [&](int i) { s.cursor = i; s.handle({Key::Enter}); };
+  if (starts("assist")) {
+    s.open_tab(View::Assist);
+    if (screen != "assist-empty") {
+      s.add_chat(true, "Is the bathroom window open?");
+      s.add_chat(false, "No, the bathroom window is closed.");
+      s.input = "Turn on the light in the k";
+      s.caret = s.input.size();
+    }
+    if (screen == "assist-fn") s.mods = FN;
+    if (screen == "assist-shift") s.mods = SHIFT;
+    if (screen == "assist-talk") s.ptt_start();
+  } else if (screen == "favorites-shift") {
+    s.latched = SHIFT;
+  } else if (starts("light")) {
+    open(0);
+    if (screen != "light-plain") s.set_detail("light.living_room;Living room;;on;80 %;80;2;2700/16");
+    if (screen == "light-color") s.handle({Key::Down});
+  } else if (screen == "climate") {
+    open(2);
+  } else if (screen == "lock") {
+    open(3);
+  } else if (screen == "media") {
+    s.set_favorites({"media_player.kitchen;Kitchen speaker;;playing;playing;40"});
+    open(0);
+    s.set_now_playing("media_player.kitchen", np);
+  } else if (screen == "players") {
+    s.open_tab(View::Music);
+    s.handle({Key::Enter});
+  } else if (screen == "targets") {
+    s.open_tab(View::Targets);
+  } else if (starts("tv")) {
+    if (screen == "tv-two") s.set_tvs({"remote.tv;Living room;", "remote.bed;Bedroom;"});
+    s.open_tab(View::Targets);
+    s.handle({Key::Enter});
+  } else if (screen == "text-fn") {
+    s.set_text_field("binary_sensor.apple_tv", "Living room");
+    s.mods = FN;
+  } else if (screen == "bluetooth") {
+    s.keyboard = Keyboard::Connected;
+    s.latched = CTRL;
+  } else if (screen == "nomatch") {
+    s.open_tab(View::Search);
+    s.input = "xyz";
+    s.caret = 3;
+    s.update_search();
+  } else if (screen == "search") {
     s.open_tab(View::Search);
     s.input = "liv";
     s.caret = 3;
