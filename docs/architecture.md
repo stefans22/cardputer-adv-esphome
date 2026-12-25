@@ -15,7 +15,7 @@ esphome/                           firmware configuration
   secrets.yaml.example             template; secrets.yaml is git-ignored
   cardputer/packages/
     base.yaml                      board (esp-idf, 8 MB, no PSRAM), Wi-Fi, API, OTA, heap sensors, time
-    hw_cardputer_adv.yaml          SPI, I²C, display, TCA8418, BMI270, backlight, RGB LED, battery
+    hw_cardputer_adv.yaml          SPI, I²C, display, TCA8418, BMI270, backlight, RGB LED, infrared LED, battery
     ui.yaml                        C++ includes, fonts, icons, colors, key wiring, timeouts, display lambda
     ha_bridge.yaml                 API actions from HA, events to HA (commands, questions)
     favorites.yaml                 fixed favorites fallback (empty)
@@ -72,6 +72,7 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 | device → HA | event `esphome.cardputer_command` | toggle, step, nudge, set, play_pause, next, previous |
 | device → HA | event `esphome.cardputer_question` | typed question for `conversation.process` |
 | HA → device | action `set_answer` | answer or error; without one the device gives up after 60 s |
+| HA → device | infrared entity | raw timings from a brand integration, sent by the infrared LED (ADR 0013) |
 | both | voice_assistant | push-to-talk; audio and answer stream over the API |
 | HA/MA → device | media player | stream URL, optionally rewritten to `http://<HA IP>:<port>` |
 

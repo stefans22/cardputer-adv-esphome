@@ -45,6 +45,7 @@ def check_entries():
     climate = State("climate.a", "heat", {"friendly_name": "C", "temperature": 21.5, "current_temperature": 20.8})
     cover = State("cover.a", "open", {"friendly_name": "R", "current_position": 95})
     player = State("media_player.a", "playing", {"friendly_name": "P", "volume_level": 0.98})
+    ir_tv = State("media_player.tv", "on", {"friendly_name": "TV", "assumed_state": True})
     lock = State("lock.a", "locked", {"friendly_name": "L"})
     for state, language, expected in [
         (light, "en", "light.a;A,B;lamp;on;80 %;80"),
@@ -54,6 +55,9 @@ def check_entries():
         (State("climate.a", "off", {}), "en", "climate.a;a;;off;off;0"),
         (cover, "en", "cover.a;R;;open;95 %;95"),
         (player, "de", "media_player.a;P;;playing;spielt;98"),
+        (ir_tv, "de", "media_player.tv;TV;;on;an;"),
+        (State("button.a", "2026-12-25T12:00:00+00:00"), "en", "button.a;a;;2026-12-25T12:00:00+00:00;;0"),
+        (State("button.a", "unavailable"), "en", "button.a;a;;unavailable;n/a;0"),
         (lock, "de", "lock.a;L;;locked;zu;0"),
         (State("sensor.a", "5", {"unit_of_measurement": "W"}), "en", "sensor.a;a;;5;5 W;0"),
         (State("switch.a", "unavailable", {}), "en", "switch.a;a;;unavailable;n/a;0"),
@@ -69,6 +73,10 @@ def check_entries():
         ("step", 1, climate, ("climate", "set_temperature", {"temperature": 22.0})),
         ("step", 1, cover, ("cover", "set_cover_position", {"position": 100})),
         ("step", 1, player, ("media_player", "volume_set", {"volume_level": 1})),
+        ("toggle", 0, player, ("media_player", "media_play_pause", {})),
+        ("toggle", 0, ir_tv, ("media_player", "toggle", {})),
+        ("step", 1, ir_tv, ("media_player", "volume_up", {})),
+        ("nudge", -1, ir_tv, ("media_player", "volume_down", {})),
         ("set", 0.3, light, ("light", "turn_on", {"brightness_pct": 30})),
         ("set", 0.3, lock, None),
         ("next", 0, player, ("media_player", "media_next_track", {})),

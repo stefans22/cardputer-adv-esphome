@@ -71,6 +71,22 @@ is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 | Enter | toggle |
 | Esc, Backspace | back to favorites or to the search |
 
+## Infrared
+
+Televisions set up with an infrared integration (see [Setup](setup.md#6-infrared-television)) are normal entities. Point
+the infrared LED of the Cardputer at the television.
+
+| Entity | Key | Action |
+|---|---|---|
+| media player | `,` `/` | volume down/up, one step per press |
+| media player | `1`–`9` in the favorites, Enter in the control view | power |
+| button | `1`–`9` in the favorites, Enter in the control view | send this button |
+
+- The television reports nothing back. LG and Samsung have separate codes for on and off and Home Assistant always
+  assumes "on", so the media player only turns them off; use the "Power" button to turn them on.
+- It needs Wi-Fi and Home Assistant, and works only while the Cardputer is awake: automations cannot send through it
+  during deep sleep.
+
 ## Search
 
 | Key | Action |

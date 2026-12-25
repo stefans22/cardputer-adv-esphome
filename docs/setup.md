@@ -88,3 +88,14 @@ the "Stay awake" switch on the device page first (or press a key right before in
 3. Install the integration through HACS, restart Home Assistant and set it up with your existing labels.
 4. Turn on "Stay awake" and install the firmware via OTA. Afterwards you can delete `/config/esphome/cardputer/` and
    turn off "Allow the device to perform Home Assistant actions" in the ESPHome integration.
+
+## 6. Infrared (television)
+
+The Cardputer appears in Home Assistant as an infrared transmitter ("Infrared" on the device page).
+
+1. Settings > Devices & services > Add integration: choose the one for the brand, e.g. "LG Infrared", "Samsung
+   Infrared", "Sony Infrared" or "Philips Infrared", and select the Cardputer as the infrared emitter.
+2. Give the new entities the favorites or search label: the media player for volume and, if the integration has it, the
+   "Power" button to turn the television on and off. Other buttons (HDMI 1, Home ...) work the same way.
+
+Keys: see [Usage](usage.md#infrared). There is no receiver, so codes of other remotes cannot be learned.

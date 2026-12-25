@@ -110,7 +110,8 @@ inline const char *view_name(View v) {
 
 struct Favorite {
   std::string entity, name, icon, state, text;  // text: ready-made status text from HA, e.g. "80 %"
-  float level = 0;                              // main value (brightness %, target temperature, volume %, position %)
+  float level = 0;                              // main value (brightness %, target temperature, volume %, position %),
+                                                // -1 if unknown
 };
 struct Player { std::string entity, name; };
 struct NowPlaying {
@@ -136,7 +137,7 @@ inline Favorite parse_favorite(const std::string &item) {
   auto f = split(item);
   f.resize(6);
   Favorite fav{f[0], f[1].empty() ? f[0] : f[1], f[2], f[3], f[4]};
-  fav.level = f[5].empty() ? 0 : std::strtof(f[5].c_str(), nullptr);
+  fav.level = f[5].empty() ? -1 : std::strtof(f[5].c_str(), nullptr);
   return fav;
 }
 
