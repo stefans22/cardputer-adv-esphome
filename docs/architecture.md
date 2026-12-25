@@ -73,7 +73,7 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 | device → HA | event `esphome.cardputer_question` | typed question for `conversation.process` |
 | HA → device | action `set_answer` | answer or error; without one the device gives up after 60 s |
 | HA → device | action `set_text_field` | text field open on a TV (entity and name, empty = none) |
-| device → HA | event `esphome.cardputer_text` | text for that field is ready; the event does not contain it (ADR 0013) |
+| device → HA | event `esphome.cardputer_text` | text for that field is ready; the event does not contain it (ADR 0014) |
 | HA → device | action `take_text` | returns the text as its response |
 | HA → device | action `set_text_result` | empty or an error; without it the device gives up after 15 s |
 | both | voice_assistant | push-to-talk; audio and answer stream over the API |

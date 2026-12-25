@@ -34,6 +34,6 @@
 - [0010 Deep sleep with wake-up on keys](adr/0010-deep-sleep.md)
 - [0011 Load the firmware from GitHub](adr/0011-firmware-from-github.md)
 - [0012 Home Assistant integration via HACS](adr/0012-home-assistant-integration.md)
-- [0013 Text fields on TVs](adr/0013-text-fields-on-tvs.md)
+- [0014 Text fields on TVs](adr/0014-text-fields-on-tvs.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).
