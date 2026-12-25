@@ -40,7 +40,7 @@ def check_files():
 
 
 def check_entries():
-    from custom_components.cardputer_remote.entries import command_action, entry
+    from custom_components.cardputer_remote.entries import command_action, detail, entry
 
     light = State("light.a", "on", {"friendly_name": "A;B", "brightness": 204, "icon": "mdi:lamp"})
     climate = State("climate.a", "heat", {"friendly_name": "C", "temperature": 21.5, "current_temperature": 20.8})
@@ -64,7 +64,29 @@ def check_entries():
         (State("switch.a", "unavailable", {}), "en", "switch.a;a;;unavailable;n/a;0"),
     ]:
         assert entry(state, language) == expected, entry(state, language)
+    modes = {"supported_color_modes": ["color_temp", "hs"], "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6000}
+    red = State("light.c", "on", {"brightness": 255, "color_mode": "hs", "hs_color": (355, 90), **modes})
+    warm = State("light.c", "on", {"brightness": 255, "color_mode": "color_temp", "hs_color": (30, 60),
+                                   "color_temp_kelvin": 3000, **modes})
+    remote = State("remote.tv", "on")
+    for state, expected in [
+        (red, "light.c;c;;on;100 %;100;0;0/0"),
+        (warm, "light.c;c;;on;100 %;100;-1;3000/25"),
+        (State("light.c", "off", {"color_mode": None, "hs_color": None, "color_temp_kelvin": None, **modes}),
+         "light.c;c;;off;off;0;-1;0/0"),
+        (State("light.c", "on", {"brightness": 255, "supported_color_modes": ["brightness"]}), "light.c;c;;on;100 %;100"),
+        (lock, "lock.a;L;;locked;locked;0"),
+    ]:
+        assert detail(state, "en") == expected, detail(state, "en")
     for command, value, state, expected in [
+        ("color", 2, red, ("light", "turn_on", {"hs_color": (46, 100)})),
+        ("color", 2, light, None),
+        ("white", 0.5, red, ("light", "turn_on", {"color_temp_kelvin": 4000})),
+        ("white_step", 1, warm, ("light", "turn_on", {"color_temp_kelvin": 3200})),
+        ("white_step", -1, red, ("light", "turn_on", {"color_temp_kelvin": 3800})),
+        ("white", 0.5, light, None),
+        ("up", 0, remote, ("remote", "send_command", {"command": ["up"], "delay_secs": 0})),
+        ("turn_off", 0, remote, None),
         ("toggle", 0, light, ("homeassistant", "toggle", {})),
         ("toggle", 0, lock, ("lock", "unlock", {})),
         ("toggle", 0, climate, ("climate", "turn_off", {})),
@@ -92,7 +114,7 @@ class Device:
     def __init__(self, hass):
         self.hass, self.calls, self.asleep = hass, [], False
         for action in ("hello", "set_favorites", "set_players", "set_entities", "set_detail", "set_now_playing", "set_answer",
-                       "set_text_field", "set_text_result"):
+                       "set_tvs", "set_text_field", "set_text_result"):
             hass.services.async_register("esphome", PREFIX + action, self.call)
 
         hass.services.async_register("esphome", PREFIX + "take_text", self.take_text,
@@ -193,7 +215,7 @@ async def check_bridge(config_dir):
     device.fire("hello", **hello)
     calls = await device.taken()
     assert not issues.issues.get((DOMAIN, f"firmware_{entry.entry_id}"))
-    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_entities", "set_text_field",
+    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_entities", "set_tvs", "set_text_field",
                                           "set_now_playing"], calls
     sent = dict(calls)
     assert len(sent["set_favorites"]["items"]) == 9 and sent["set_favorites"]["items"][0] == "light.l0;Light 0;;on;80 %;80"
@@ -266,7 +288,16 @@ async def check_bridge(config_dir):
     calls = await device.taken()
     assert [name for name, _ in calls] == ["set_text_result"] and calls[0][1]["error"] and texts == [], calls
     entities.async_update_entity(tv.entity_id, labels={search})
-    assert ("set_text_field", {"entity": keyboard, "name": "Living room TV"}) in await device.taken(1.2)
+    remote = entities.async_get_or_create("remote", "apple_tv", "tv", suggested_object_id="tv", config_entry=apple_tv)
+    hass.states.async_set(remote.entity_id, "on", {"friendly_name": "Living room"})
+    calls = await device.taken(1.2)
+    assert ("set_text_field", {"entity": keyboard, "name": "Living room TV"}) in calls
+    assert ("set_tvs", {"items": ["remote.tv;Living room;media_player.tv"]}) in calls, calls
+    hass.services.async_register("remote", "send_command", record)
+    actions.clear()
+    device.fire("command", command="select", entity="remote.tv", value="0.000000")
+    await device.taken()
+    assert actions == [("remote.send_command", {"entity_id": "remote.tv", "command": ["select"], "delay_secs": 0})], actions
     device.fire("text", entity=keyboard)
     assert await device.taken() == [("set_text_result", {"error": ""})]
     assert texts == [{"config_entry_id": apple_tv.entry_id, "text": "s3cret"}], texts
@@ -278,7 +309,8 @@ async def check_bridge(config_dir):
     hass.states.async_set(keyboard, "off")
     assert await device.taken() == [("set_text_field", {"entity": "", "name": ""})]
 
-    # firmware without text fields keeps working
+    # firmware without text fields and remote keeps working
+    hass.services.async_remove("esphome", PREFIX + "set_tvs")
     hass.services.async_remove("esphome", PREFIX + "set_text_field")
     hass.states.async_set(keyboard, "on")
     assert await device.taken() == []
@@ -294,7 +326,7 @@ async def check_bridge(config_dir):
     hass.states.async_set("light.l0", "off", {"friendly_name": "Light 0"})
     assert await device.taken(0.3) == []
     device.fire("hello", **hello)
-    assert len(await device.taken()) == 5
+    assert len(await device.taken()) == 5  # without set_tvs
 
     # 1.x package still active
     hass.services.async_register("script", "cardputer_command", record)

@@ -8,8 +8,7 @@ Staying connected with Wi-Fi power save drains the battery in about two days. De
 well below a milliamp but turns waking into a reboot of a few seconds.
 
 ## Decision
-- Deep sleep after `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity; right away with
-  Ctrl + Esc key. Never during playback, a voice request or an OTA update; a "Stay awake" switch disables it.
+- Deep sleep after `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity, never during playback, a voice request or an OTA update; a "Stay awake" switch disables it. (Until ADR 0016 Ctrl + Esc slept at once.)
 - Wake-up on any key and on G0 through ext1 (`ANY_LOW`) on GPIO11 and GPIO0, both RTC pins on the ESP32-S3. GPIO11 is
   the TCA8418 interrupt with a 3.3 kΩ pull-up on the board; the keyboard controller stays powered in deep sleep.
   The wake-up is set in a lambda because ESPHome cannot share the keyboard's interrupt pin with `deep_sleep`.

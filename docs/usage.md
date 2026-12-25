@@ -1,36 +1,55 @@
 # Usage
 
-## Tabs and keyboard modes
+Only **Space** switches things on and off. **Enter** (printed "ok") and the digits open or confirm. The line at the bottom
+shows which keys work right now, in the colors printed on the keys.
 
-Four tabs sit on the left of the status bar as icons. **Tab** cycles through them, even with text in an input field.
+## Layers
 
-| Tab | Icon | Keyboard |
+The colored field in the status bar shows which layer of the keyboard is on top:
+
+| Field | Color | Meaning |
 |---|---|---|
-| Favorites (with the control view) | star | NAV |
-| Search | magnifier | abc |
-| Assist | robot, red while listening | abc |
-| Music | note | NAV |
-| Text, only while a text field is open on an Apple TV | keyboard | abc |
+| fn | red | arrows, Esc and Del work directly; all other keys keep their normal meaning |
+| abc | white | normal characters |
+| Aa | blue | capital letters and the blue characters |
+| opt | green | listening |
+| ctrl, alt | grey | only for a Bluetooth device |
 
-In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. A letter in NAV opens the search.
-**Esc** (Fn + `` ` ``) returns to the favorites, and so does Backspace on an empty input field.
+Every view puts the layer on top that it needs: abc in Assist, text fields and the Bluetooth keyboard, fn everywhere
+else. **Fn** and **Aa** (Shift) bring up their layer by hand: hold the key, or tap it once for the next key. A second tap or five
+seconds without a key end that.
+
+## Tabs
+
+Five tabs sit on the left of the status bar as icons. **Tab** goes to the next one, **Aa + Tab** to the previous one.
+
+| Tab | Icon | On top |
+|---|---|---|
+| Favorites (with the control view) | star | fn |
+| Search | magnifier | fn |
+| Assist | robot, green while listening | abc |
+| Music | note | fn |
+| Apple TV and Bluetooth | remote, blue while a text field is open on an Apple TV | fn, abc for typing |
 
 ## Everywhere
 
 | Key | Action |
 |---|---|
-| hold G0 | Assist tab, listen; releasing ends the recording. Playback pauses until the answer. |
-| Ctrl + Space | emergency stop: playback, spoken answer, speaker and microphone off |
-| Ctrl + Esc key (`` ` ``) | deep sleep now |
+| G0 | back to the favorites; also ends the Bluetooth keyboard |
+| hold G0 for a second | emergency stop: playback, spoken answer, speaker and microphone off |
+| hold Opt | talk to Assist; releasing ends the recording. Playback pauses until the answer. A short tap does nothing. |
+| Esc | one step back; discards unfinished text |
+| a letter outside of input fields | opens the search with it |
 | any key or G0 while asleep | wake up; Wi-Fi and Home Assistant take a few seconds, the key itself has no effect |
 | pick up or tap | display on (motion sensor) |
-| any key while the display is dark | only wakes the display (the key has no effect) |
-| Ctrl + B | Bluetooth keyboard on, G0 ends it (see [below](#bluetooth-keyboard)) |
+| any key while the display is dark | only wakes the display (the key has no effect); G0 and Opt work at once |
+
+Unfinished text in Assist and in a text field stays when you leave with G0 or Tab, until deep sleep.
 
 ## Deep sleep
 
 After `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activity the device goes to deep sleep,
-never during playback, a voice request or while charging. Ctrl + Esc sleeps at once, also while charging. Motion only turns the display on; it neither wakes the device from deep
+never during playback, a voice request or while charging. Motion only turns the display on; it neither wakes the device from deep
 sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sleep, e.g. for updates.
 
 ## Empty battery
@@ -50,28 +69,34 @@ is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 
 ## LEDs
 
-- RGB LED on the ESP module: **red** (full brightness) while the microphone runs, **blue** (dimmed) while sound
+- RGB LED on the ESP module: **green** (half brightness) while the microphone runs, **blue** (dimmed) while sound
   plays, otherwise off.
-- Charge LED (hardware, not controlled by the firmware): yellow while charging, green when full.
+- Charge LED (hardware, not controlled by the firmware): yellow while charging, green when full. It is a separate LED and stays on,
+  the green of the microphone ends with the recording.
 
 ## Favorites
 
 | Key | Action |
 |---|---|
-| `1`–`9` | toggle favorite |
-| `;` `.` | selection up/down, pages after 5 entries |
-| `,` `/` | coarse −/+ on the selected favorite (light 10 %, heating 0.5 °C, volume 5 %, cover 10 %) |
-| Enter | open the control view |
+| `1`–`9`, Enter | open the control view |
+| Space | switch the selected favorite: on/off, play/pause, lock, run a scene, script or button |
+| up, down | selection, pages after 5 entries |
+| left, right | coarse −/+ on the selected favorite (light 10 %, heating 0.5 °C, volume 5 %, cover 10 %) |
 
 ## Control view (from favorites or search)
 
+![Control view](images/light-color.png)
+
 | Key | Action |
 |---|---|
-| `1`–`9`, `0` | set value to 10–90 % or 100 % (light, volume, cover, fan) |
-| `,` `/` | fine −/+ (1 %, heating 0.5 °C) |
-| `;` `.` | next/previous favorite (only when opened from favorites) |
-| Enter | toggle |
+| Space | switch, as in the favorites |
+| left, right | fine −/+ (1 %, heating 0.5 °C, white 5 %), next color |
+| `1`–`9`, `0` | set value to 10–90 % or 100 % (light, volume, cover, fan); in the color row one of the nine colors |
+| up, down | row: brightness, color, white. Only what the light supports is shown. |
+| `[` `]` | media player: previous/next track |
 | Esc, Backspace | back to favorites or to the search |
+
+Digits only work half a second after the view has opened, so pressing a favorite's digit twice changes nothing.
 
 ## Infrared
 
@@ -80,9 +105,9 @@ the infrared LED of the Cardputer at the television.
 
 | Entity | Key | Action |
 |---|---|---|
-| media player | `,` `/` | volume down/up, one step per press |
-| media player | `1`–`9` in the favorites, Enter in the control view | power |
-| button | `1`–`9` in the favorites, Enter in the control view | send this button |
+| media player | left, right | volume down/up, one step per press |
+| media player | Space | power |
+| button | Space | send this button |
 
 - The television reports nothing back. LG and Samsung have separate codes for on and off and Home Assistant always
   assumes "on", so the media player only turns them off; use the "Power" button to turn them on.
@@ -94,11 +119,13 @@ the infrared LED of the Cardputer at the television.
 | Key | Action |
 |---|---|
 | typing | like Home Assistant's search: words separated by spaces must all match, in any order (`liv la` finds "Living room lamp"); each word matches a name start, word start or substring, from 3 characters also the entity_id; the type (light, switch ...) is shown on the right |
-| Fn + `/` at the end | accept the grey suggestion |
-| Fn + `,` | text cursor left |
-| Fn + `;` `.` | select a match |
-| Enter | open the match in the control view |
+| right at the end | accept the grey suggestion |
+| left, right | text cursor |
+| up, down | select a match |
+| Enter | open the match in the control view, Space switches it there |
 | Fn + Enter | send the search text to Assist |
+
+Space always types a space here. The characters `;` `,` `.` `/` and `` ` `` are arrows and Esc; search for another part of the name.
 
 ## Assist
 
@@ -108,6 +135,7 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 | Key | Action |
 |---|---|
 | Enter | send the question to the conversation agent |
+| hold Opt | talk |
 | Fn + `,` `/` | text cursor left/right |
 | Fn + `;` `.` | earlier typed questions (the last 10, not kept across reboots) |
 | Fn + Shift + `;` `.` | scroll the history |
@@ -117,25 +145,41 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 | Key | Action |
 |---|---|
 | Space | play/pause |
-| `,` `/` | previous/next track |
-| `;` `.` | louder/quieter |
-| `[` `]` | previous/next player, wrapping |
-| Enter | player picker (`;` `.` select, Enter accept, Esc close) |
+| left, right | quieter/louder |
+| `1`–`9`, `0` | volume 10–90 % or 100 % |
+| up, down | previous/next player, wrapping |
+| `[` `]` | previous/next track |
+| Enter | player picker (up, down, Enter accepts, Esc closes) |
 | Esc | back to favorites |
 
-## Text (Apple TV)
+## Apple TV
+
+![Apple TV remote](images/tv.png)
+
+The last tab offers `1` Apple TV and `2` Bluetooth. Nothing starts before you press the digit or Enter. An Apple TV with one
+of the labels also opens its remote from the favorites and the search.
+
+| Key | Action |
+|---|---|
+| arrows, Enter | move and select on the Apple TV |
+| Backspace | back ("Menu") |
+| Space | play/pause |
+| `[` `]` | another Apple TV, if there are several |
+| Esc | leave the remote |
+
+### Text fields
 
 ![Text](images/text.png)
 
-When a text field opens on an Apple TV with one of the labels, the favorites and the music view switch to this view.
-Everywhere else only the keyboard icon appears; Tab gets you there. It closes together with the text field. If there is
-unsent text, it stays open until Esc, so that the next keys do not toggle favorites.
+When a text field opens on the Apple TV, the remote, the favorites and the music view switch to this view, and back again
+when it closes. Everywhere else only the icon of the last tab turns blue. If there is unsent text, the view stays open
+until Esc.
 
 | Key | Action |
 |---|---|
 | Enter | send the text; it replaces what is in the field on the TV |
 | Fn + `,` `/` | text cursor left/right |
-| Esc | back to favorites, the text is discarded |
+| Fn + Esc | back, the text is discarded. A letter on the remote opens the text field again. |
 
 The text stays after sending, for corrections. At most 64 characters, without umlauts. It is visible on the display,
 but neither the device log nor Home Assistant's database gets it.
@@ -144,10 +188,10 @@ but neither the device log nor Home Assistant's database gets it.
 
 ![Bluetooth keyboard](images/keyboard.png)
 
-For tablets, phones and computers without Home Assistant. **Ctrl + B** stops playback and starts Bluetooth, **G0** ends it
-and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
+For tablets, phones and computers without Home Assistant. `2` in the last tab stops playback and starts
+Bluetooth, **G0** ends it and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
 
-**Pairing (once per device):** press Ctrl + B, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
+**Pairing (once per device):** press `2` in the last tab, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
 type the code it shows on the Cardputer and press Enter, within 30 seconds. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
 reconnect on their own when the keyboard is on. Only one can be connected: to change, turn off Bluetooth on the other one.
 If a device no longer connects, remove the keyboard there and pair it again.
@@ -158,8 +202,7 @@ If a device no longer connects, remove the keyboard there and pair it again.
 | Alt + `a` `o` `u` `s` | ä ö ü ß, with Shift Ä Ö Ü (see below) |
 | Fn + `;` `.` `,` `/` | arrow keys, with Shift to select text |
 | Fn + `` ` ``, Fn + Backspace | Esc, Delete |
-| Ctrl, Alt, Opt | Ctrl, Alt/Option, Command/Windows key, together with another key |
-| Ctrl + Esc key | deep sleep, this also ends the keyboard |
+| Ctrl, Alt, Opt | Ctrl, Alt/Option, Command/Windows key: hold them or tap them before the other key |
 | G0 | end the keyboard |
 
 **Layout on the other device: US.** Bluetooth keyboards send key positions, so this makes every key type what is printed on

@@ -33,53 +33,100 @@ int main() {
 
   // State machine
   State s;
-  assert(s.mode == Mode::NAV && s.view == View::Favorites);
+  assert(s.layer() == Layer::Fn && s.view == View::Favorites);
   s.set_favorites({"light.a;A;;on;80 %;80", "light.b;B"});
-  s.handle(decode(k(5, 7), 0));  // '.' = down in NAV
+  s.handle(decode(k(5, 7), 0));  // '.' = down, Fn is on top
   assert(s.cursor == 1);
   s.handle(decode(k(5, 6), 0));  // ';' = up
   s.handle(decode(k(5, 6), 0));
   assert(s.cursor == 0);         // not below 0
-  // Tab cycles: Favorites -> Search -> Assist -> Music -> Favorites, even with text in the field
-  s.handle(decode(k(0, 1), 0));
-  assert(s.view == View::Search && s.mode == Mode::ABC && s.input.empty());
-  s.handle(decode(k(1, 2), 0));  // 'a'
-  s.handle(decode(k(0, 1), 0));
-  assert(s.view == View::Assist && s.mode == Mode::ABC && s.input.empty());
-  s.handle(decode(k(0, 1), 0));
-  assert(s.view == View::Music && s.mode == Mode::NAV);
-  s.handle(decode(k(0, 1), 0));
-  assert(s.view == View::Favorites && s.mode == Mode::NAV);
+  // Tab cycles: Favorites -> Search -> Assist -> Music -> Targets -> Favorites, with Shift backwards
+  for (View v : {View::Search, View::Assist, View::Music, View::Targets, View::Favorites}) {
+    s.handle(decode(k(0, 1), 0));
+    assert(s.view == v && s.layer() == (v == View::Assist ? Layer::Abc : Layer::Fn));
+  }
+  for (View v : {View::Targets, View::Music, View::Assist, View::Search, View::Favorites}) {
+    s.handle(decode(k(0, 1), SHIFT));
+    assert(s.view == v);
+  }
   s.handle(decode(k(1, 2), 0));  // 'a' opens the search
-  assert(s.mode == Mode::ABC && s.view == View::Search && s.input == "a");
-  s.handle(decode(k(5, 6), 0));  // ';' is a character now
-  assert(s.input == "a;");
+  assert(s.view == View::Search && s.input == "a");
+  s.handle(decode(k(5, 6), 0));  // ';' is an arrow there as well
+  assert(s.input == "a");
+  s.handle(decode(k(5, 6), SHIFT));  // the shifted character is not
+  assert(s.input == "a:");
   s.handle(decode(k(6, 4), 0));  // Backspace
   assert(s.input == "a");
-  // Text cursor: "ab", Fn+Left, insert 'x' -> "axb"
+  // Text cursor: "ab", Left, insert 'x' -> "axb"
   s.handle(decode(k(3, 7), 0));     // 'b'
   s.handle(decode(k(5, 0), 0));     // '0'
   assert(s.input == "ab0" && s.caret == 3);
-  s.handle(decode(k(5, 3), FN));    // Fn + , = Left
-  s.handle(decode(k(5, 3), FN));
+  s.handle(decode(k(5, 3), 0));     // , = Left
+  s.handle(decode(k(5, 3), FN));    // Fn changes nothing
   assert(s.caret == 1);
   s.handle(decode(k(2, 3), 0));     // 'x'
   assert(s.input == "axb0" && s.caret == 2);
   s.handle(decode(k(6, 4), FN));    // Fn + Backspace = Del (deletes after the cursor)
   assert(s.input == "ax0");
-  s.handle(decode(k(6, 4), 0));     // Backspace deletes before the cursor
+  s.handle(decode(k(6, 4), 0));     // Backspace deletes before the cursor, although Fn is on top
   assert(s.input == "a0" && s.caret == 1);
-  s.handle(decode(k(6, 3), FN));    // Fn + / = Right
-  s.handle(decode(k(6, 3), FN));    // the cursor stops at the end
+  s.handle(decode(k(6, 3), 0));     // / = Right
+  s.handle(decode(k(6, 3), 0));     // the cursor stops at the end
   assert(s.caret == 2);
-  s.handle(decode(k(0, 0), FN));  // Fn + ` = Esc
-  assert(s.mode == Mode::NAV && s.input.empty() && s.caret == 0);
-  // Backspace on an empty field goes back to favorites
+  s.handle(decode(k(0, 0), 0));  // ` = Esc
+  assert(s.view == View::Favorites && s.input.empty() && s.caret == 0);
+  // Backspace on an empty field does nothing
   s.handle(decode(k(1, 2), 0));  // 'a'
-  s.handle(decode(k(6, 4), 0));  // field empty, stays in the search
-  assert(s.mode == Mode::ABC && s.input.empty());
   s.handle(decode(k(6, 4), 0));
-  assert(s.mode == Mode::NAV && s.view == View::Favorites);
+  assert(!s.handle(decode(k(6, 4), 0)) && s.view == View::Search && s.input.empty());
+
+  // ---------- Modifiers: held, or tapped for the next key ----------
+  {
+    State m;
+    m.open_tab(View::Assist);
+    auto press = [&](uint8_t key, uint32_t now) { m.now_ms = now; return m.handle(decode(key, m.take_mods(key))); };
+    const uint8_t a = k(1, 2), up = k(5, 6), shift = k(0, 6), fn = k(0, 2);
+    auto tap = [&](Mod mod, uint8_t key, uint32_t now) {
+      m.set_mod(mod, true, now);
+      press(key, now);  // a modifier arrives as a key, too
+      m.set_mod(mod, false, now + 100);
+    };
+    assert(m.layer() == Layer::Abc);
+    tap(SHIFT, shift, 1000);
+    assert(m.layer() == Layer::Shift);
+    press(a, 1500);
+    press(a, 1600);
+    assert(m.input == "Aa" && m.layer() == Layer::Abc);   // only the next key
+    m.set_mod(SHIFT, true, 2000);                         // held: for all keys, nothing left afterwards
+    press(a, 2100);
+    press(a, 2150);
+    assert(!m.set_mod(SHIFT, true, 2160) && m.layer() == Layer::Shift);
+    m.tapping = 0;
+    assert(m.set_mod(SHIFT, false, 2200) && m.layer() == Layer::Abc && m.input == "AaAA");
+    tap(SHIFT, shift, 3000);                              // second tap ends it
+    tap(SHIFT, shift, 3300);
+    assert(m.layer() == Layer::Abc);
+    tap(FN, fn, 4000);                                    // forgotten after a while
+    assert(!m.expire_mods(5000) && m.layer() == Layer::Fn);
+    assert(m.expire_mods(9200) && m.layer() == Layer::Abc);
+    m.set_mod(FN, true, 10000);                           // held for long without another key: nothing
+    m.set_mod(FN, false, 11000);
+    assert(m.layer() == Layer::Abc);
+    tap(CTRL, k(0, 3), 12000);                            // Ctrl means nothing here ...
+    assert(m.layer() == Layer::Abc && !m.latched);
+    assert(!m.handle(decode(a, CTRL)) && m.input == "AaAA");
+    m.keyboard = Keyboard::Connected;                     // ... but on a Bluetooth device
+    tap(CTRL, k(0, 3), 13000);
+    assert(m.layer() == Layer::Ctrl && m.take_mods(a) == CTRL && m.layer() == Layer::Abc);
+    m.keyboard = Keyboard::Off;
+    m.home();
+    tap(FN, fn, 14000);                                   // Fn is on top already: Backspace must stay Backspace
+    assert(!m.latched && m.layer() == Layer::Fn);
+    // Ctrl + Space was the emergency stop once and must not switch the selected favorite now
+    m.set_favorites({"light.a;A"});
+    assert(!m.handle(decode(k(6, 7), CTRL)) && !m.has_command);
+    (void) up;
+  }
 
   // ---------- Favorites and music ----------
   assert(split("a;b;;c").size() == 4 && split("a;b;;c")[2].empty());
@@ -104,9 +151,20 @@ int main() {
   t.set_favorites({"light.x;X"}, false);
   assert(t.favorites.size() == 9);
 
-  // a digit toggles directly
+  // Space switches the selection; a digit opens, and pressing it twice changes nothing
+  t.now_ms = 10000;
   t.handle(decode(k(1, 0), 0));  // '2'
-  assert(t.take_command(c) && c.command == "toggle" && c.entity == "light.b" && t.cursor == 1);
+  assert(!t.take_command(c) && t.view == View::Control && t.detail.entity == "light.b" && t.cursor == 1);
+  assert(t.active_entity() == "light.b" && t.active_entity_changed);
+  t.now_ms = 10300;
+  t.handle(decode(k(1, 0), 0));
+  assert(!t.take_command(c));
+  t.handle(decode(k(6, 7), 0));  // Space works at once
+  assert(t.take_command(c) && c.command == "toggle" && c.entity == "light.b");
+  t.handle(decode(k(0, 0), 0));  // Esc without Fn
+  assert(t.view == View::Favorites && t.cursor == 1 && t.active_entity().empty());
+  t.handle(decode(k(6, 7), 0));
+  assert(t.take_command(c) && c.command == "toggle" && c.entity == "light.b");
   assert(!t.take_command(c));    // collected only once
   // dimming the selected favorite: ',' = -1, '/' = +1
   t.handle(decode(k(6, 3), 0));
@@ -116,11 +174,11 @@ int main() {
   // cursor crosses the page, not past the list
   for (int i = 0; i < 20; i++) t.handle(decode(k(5, 7), 0));
   assert(t.cursor == 8);
-  // Enter opens the control view, Enter there toggles, Esc goes back
+  // Enter opens the control view and never switches anything
   t.handle(decode(k(6, 6), 0));
   assert(t.view == View::Control);
-  t.handle(decode(k(6, 6), 0));
-  assert(t.take_command(c) && c.command == "toggle" && c.entity == "light.i");
+  assert(!t.handle(decode(k(6, 6), 0)) && !t.take_command(c));
+  t.now_ms += 1000;
   // In the control view: digits set the value, arrows fine-tune
   t.handle(decode(k(2, 0), 0));  // '4'
   assert(t.take_command(c) && c.command == "set" && c.entity == "light.i" && c.value == 0.4f);
@@ -143,14 +201,15 @@ int main() {
   assert(t.view == View::Music);
   t.handle(decode(k(6, 7), 0));  // Space
   assert(t.take_command(c) && c.command == "play_pause" && c.entity == "media_player.kueche");
-  assert(!t.handle(decode(k(1, 0), 0)) && !t.take_command(c));  // '2' must not switch a favorite nobody sees
-  t.handle(decode(k(6, 3), 0));  // '/' = next track, not dimming
+  t.handle(decode(k(1, 0), 0));  // '2' = volume of the player, never a favorite nobody sees
+  assert(t.take_command(c) && c.command == "set" && c.value == 0.2f && c.entity == "media_player.kueche");
+  t.handle(decode(k(6, 1), 0));  // ']' = next track
   assert(t.take_command(c) && c.command == "next");
-  t.handle(decode(k(5, 6), 0));  // ';' = louder
+  t.handle(decode(k(6, 3), 0));  // '/' = louder
   assert(t.take_command(c) && c.command == "step" && c.value == 1 && c.entity == "media_player.kueche");
-  t.handle(decode(k(5, 5), 0));  // '[' = previous player, wrapping
+  t.handle(decode(k(5, 6), 0));  // ';' = previous player, wrapping
   assert(t.active_player() == "media_player.buero" && t.player_changed);
-  t.handle(decode(k(6, 1), 0));  // ']'
+  t.handle(decode(k(5, 7), 0));  // '.'
   assert(t.active_player() == "media_player.kueche");
   // a reply for another player is dropped
   NowPlaying n;
@@ -181,7 +240,11 @@ int main() {
   State v;
   v.handle(decode(k(1, 2), 0));  // 'a' -> search
   v.ptt_start();
-  assert(v.view == View::Assist && v.mode == Mode::ABC && v.voice == Voice::Listening);
+  assert(v.view == View::Search && v.voice == Voice::Listening && v.layer() == Layer::Opt);  // maybe only tapped
+  assert(!v.handle(decode(k(1, 2), 0)) && v.input == "a");  // no typing while talking
+  v.ptt_show();
+  v.talking = false;
+  assert(v.view == View::Assist && v.layer() == Layer::Abc);
   v.ptt_stop();
   assert(v.voice == Voice::Thinking);
   v.voice = Voice::Error;
@@ -197,13 +260,11 @@ int main() {
   v.handle(decode(k(6, 6), 0));  // Enter on an empty field: nothing
   assert(!v.has_question);
   // scroll the history with Fn + Shift + ; / .
-  v.mods = SHIFT;
   v.handle(decode(k(5, 6), FN | SHIFT));
   assert(v.chat_scroll == 1);
   v.handle(decode(k(5, 7), FN | SHIFT));
   v.handle(decode(k(5, 7), FN | SHIFT));
   assert(v.chat_scroll == 0);
-  v.mods = 0;
   // input history with Fn + ; / .: "wc", then "ab"; unfinished input "x" is kept
   v.handle(decode(k(1, 2), 0));  // 'a'
   v.handle(decode(k(3, 7), 0));  // 'b'
@@ -225,20 +286,16 @@ int main() {
   v.has_question = false;
   for (int i = 0; i < 12; i++) v.add_chat(i % 2, "x");
   assert(v.chat.size() == State::MAX_CHAT);
-  // emergency stop: Ctrl + Space, also in abc mode (no space in the field)
-  v.voice = Voice::Replying;
-  v.mods = CTRL;
-  v.handle(decode(k(6, 7), CTRL));
-  v.mods = 0;
-  assert(v.stop_audio && v.voice == Voice::Idle && v.input.empty());
-  // Backspace on an empty field: back to favorites
-  v.handle(decode(k(6, 4), 0));
-  assert(v.view == View::Favorites && v.mode == Mode::NAV);
-  // emergency stop in NAV too, without toggling a favorite
-  v.stop_audio = false;
-  v.mods = CTRL;
-  v.handle(decode(k(6, 7), CTRL));
-  assert(v.stop_audio && !v.has_command);
+  // unfinished text survives G0 and Tab, only Esc discards it
+  v.input = "half";
+  v.home();
+  assert(v.view == View::Favorites && v.input.empty());
+  v.open_tab(View::Assist);
+  assert(v.input == "half" && v.caret == 4);
+  v.handle(decode(k(0, 0), FN));
+  assert(v.view == View::Favorites);
+  v.open_tab(View::Assist);
+  assert(v.input.empty());
 
   // ---------- Search ----------
   assert(lower("Küche ÄÖÜ AbC") == "küche äöü abc");
@@ -285,12 +342,13 @@ int main() {
   assert(w.active_entity() == w.entities[w.hits[1]].entity);
   std::string opened = w.active_entity();
   w.active_entity_changed = false;
+  w.now_ms += 1000;
   assert(!w.set_detail("light.anders;X;;on;an;0"));
   assert(w.set_detail(opened + ";Rollo Wohnzimmer;;open;40 %;40") && w.detail.level == 40);
   w.handle(decode(k(1, 0), 0));   // '2' sets 20 % on the opened entity
   assert(w.take_command(c) && c.command == "set" && c.entity == opened && c.value == 0.2f);
   w.handle(decode(k(0, 0), FN));  // Esc: back to the search, input kept
-  assert(w.view == View::Search && w.mode == Mode::ABC && w.input == "zimmer" && !w.detail_active);
+  assert(w.view == View::Search && w.input == "zimmer" && !w.detail_active);
   assert(w.active_entity_changed && w.active_entity().empty());
   // several words, each must match (like HA): "woh li" finds "Wohnzimmer Licht" only
   w.input = "woh li";
@@ -392,15 +450,46 @@ int main() {
     assert(!w.charging);
   }
 
-  // Ctrl + Esc key requests deep sleep, without leaving the view
-  State z;
-  z.mods = CTRL;
-  z.handle(decode(k(0, 0), CTRL));
-  assert(z.sleep_requested && z.view == View::Favorites);
-  z.sleep_requested = false;
-  z.mods = CTRL | FN;
-  z.handle(decode(k(0, 0), CTRL | FN));
-  assert(z.sleep_requested);
+  // control view of a light with color and color temperature
+  {
+    State l;
+    l.set_favorites({"light.a;A;;on;80 %;80", "media_player.x;X;;playing;spielt;40", "lock.c;C"});
+    l.now_ms = 1000;
+    l.handle({Key::Enter});
+    assert(l.rows().size() == 1 && !l.handle({Key::Down}));
+    assert(l.set_detail("light.a;A;;on;80 %;80;-1;2700/16") && l.rows().size() == 3);
+    assert(l.detail.kelvin == 2700 && l.detail.white == 16);
+    l.now_ms = 2000;
+    l.handle({Key::Down});
+    assert(l.selected_row() == State::Row::Color);
+    l.handle({Key::Right});
+    assert(l.take_command(c) && c.command == "color" && c.value == 0 && l.detail.color == 0);
+    l.handle({Key::Left});  // wraps
+    assert(l.take_command(c) && c.value == 8);
+    l.handle({Key::Char, '3'});
+    assert(l.take_command(c) && c.value == 2);
+    assert(!l.handle({Key::Char, '0'}) && !l.has_command);
+    l.handle({Key::Down});
+    l.handle({Key::Char, '5'});
+    assert(l.take_command(c) && c.command == "white" && c.value == 0.5f);
+    l.handle({Key::Left});
+    assert(l.take_command(c) && c.command == "white_step" && c.value == -1);
+    l.set_detail("light.a;A;;on;80 %;80;;");  // fewer rows than before: the selection stays valid
+    assert(l.rows().size() == 1 && l.selected_row() == State::Row::Level);
+    // a player in the control view shows its own title, afterwards the one of the music tab
+    l.set_players({"media_player.k;K"});
+    l.home();
+    l.handle({Key::Char, '2'});
+    assert(l.shows_media() && l.shown_player() == "media_player.x");
+    NowPlaying n;
+    n.title = "T";
+    assert(l.set_now_playing("media_player.x", n) && !l.set_now_playing("media_player.k", n));
+    l.handle({Key::Char, ']'});
+    assert(l.take_command(c) && c.command == "next" && c.entity == "media_player.x");
+    l.active_entity_changed = false;
+    l.home();
+    assert(l.shown_player() == "media_player.k" && l.np.title.empty() && l.active_entity_changed);
+  }
 
   // text field on a TV
   {
@@ -408,7 +497,7 @@ int main() {
     State t;
     t.set_favorites({"light.a;A", "light.b;B"});
     t.set_text_field("binary_sensor.tv", "TV");
-    assert(t.view == View::Text && t.mode == Mode::ABC);
+    assert(t.view == View::Text && t.layer() == Layer::Abc);
     type(t, "ab1");
     assert(t.input == "ab1" && t.text_unsent && !t.has_command && !t.has_text);
     t.handle({Key::Enter});
@@ -438,6 +527,13 @@ int main() {
     assert(t.view == View::Favorites && t.input.empty());
     t.set_text_field("binary_sensor.tv", "TV");  // sent again after a reconnect: does not open once more
     assert(t.view == View::Favorites);
+    t.open_tab(View::Targets);                   // back to the field: the text is still there
+    assert(t.target == 0);
+    t.handle({Key::Enter});
+    assert(t.view == View::Text && t.input == "x" && t.text_unsent);
+    t.home();
+    t.set_text_field("", "");                    // closed: forgotten, it may be a password
+    assert(t.text_draft.empty());
 
     // never interrupts typing, talking or the control view; reachable with Tab
     State u;
@@ -445,29 +541,74 @@ int main() {
     type(u, "li");
     u.set_text_field("binary_sensor.tv", "TV");
     assert(u.view == View::Search && u.input == "li");
-    u.handle({Key::Tab});
-    u.handle({Key::Tab});
-    u.handle({Key::Tab});
-    assert(u.view == View::Text);
     State v;
     v.set_favorites({"light.a;A"});
     v.handle({Key::Enter});
     v.set_text_field("binary_sensor.tv", "TV");
     assert(v.view == View::Control);
     State w;
-    w.ptt_start();
+    w.open_tab(View::Assist);
     w.set_text_field("binary_sensor.tv", "TV");
     assert(w.view == View::Assist);
-    for (int i = 0; i < 4; i++) w.handle({Key::Tab});
-    assert(w.view == View::Search);
   }
 
-  // Ctrl + B requests the Bluetooth keyboard and types nothing
+  // Apple TV remote
+  {
+    State r;
+    r.set_favorites({"light.a;A", "media_player.tv;TV"});
+    r.open_tab(View::Targets);
+    assert(r.target == 1 && !(r.target = 0) && !r.handle({Key::Enter}) && r.view == View::Targets);  // no TV
+    r.set_tvs({"remote.tv;Living room;media_player.tv", "remote.bed;Bedroom;"});
+    r.open_tab(View::Targets);
+    r.handle({Key::Char, '1'});
+    assert(r.view == View::Tv && r.tab_index() == 4 && r.layer() == Layer::Fn);
+    struct { uint8_t key; const char *cmd; } keys[] = {{k(5, 6), "up"}, {k(5, 7), "down"}, {k(5, 3), "left"}, {k(6, 3), "right"},
+                                                       {k(6, 6), "select"}, {k(6, 4), "menu"}, {k(6, 7), "play_pause"}};
+    for (auto &i : keys) {
+      r.handle(decode(i.key, 0));
+      assert(r.take_command(c) && c.command == i.cmd && c.entity == "remote.tv");
+    }
+    r.handle({Key::Char, ']'});
+    r.handle({Key::Enter});
+    assert(r.take_command(c) && c.entity == "remote.bed");
+    r.set_tvs({"remote.a;A;", "remote.bed;Bedroom;", "remote.tv;Living room;media_player.tv"});
+    assert(r.tv == 1);  // the selected one stays
+    // a text field opens and closes: text input and back to the remote
+    r.set_text_field("binary_sensor.tv", "TV");
+    assert(r.view == View::Text);
+    r.set_text_field("", "");
+    assert(r.view == View::Tv);
+    r.set_text_field("binary_sensor.tv", "TV");
+    r.handle({Key::Escape});  // remote although the field is open; a letter leads back to it
+    assert(r.view == View::Tv);
+    r.handle({Key::Char, 'q'});
+    assert(r.view == View::Text && r.input == "q" && r.text_unsent);
+    r.handle({Key::Escape});
+    r.handle({Key::Escape});
+    assert(r.view == View::Targets);
+    r.set_text_field("", "");
+    // from the music view back to the music view
+    r.open_tab(View::Music);
+    r.set_text_field("binary_sensor.tv", "TV");
+    r.set_text_field("", "");
+    assert(r.view == View::Music);
+    // the Apple TV among the favorites opens the remote
+    r.home();
+    r.handle({Key::Char, '2'});
+    assert(r.view == View::Tv && r.tv == 2 && r.tab_index() == 0 && !r.has_command);
+    r.handle({Key::Escape});
+    assert(r.view == View::Favorites && r.cursor == 1);
+    r.handle({Key::Char, '2'});
+    r.set_tvs({});
+    assert(r.view == View::Favorites);
+  }
+
+  // Tab passes the Bluetooth keyboard without starting it
   State b;
-  b.open_tab(View::Search);
-  b.mods = CTRL;
-  b.handle(Input{Key::Char, 'b'});
-  assert(b.keyboard_requested && b.input.empty() && b.view == View::Search);
+  b.handle({Key::Tab, 0, false, SHIFT});
+  assert(b.view == View::Targets && b.target == 1 && !b.keyboard_requested);
+  b.handle({Key::Enter});
+  assert(b.keyboard_requested);
   // pairing code: six digits, then Enter
   for (char c : std::string("04x1378")) assert(!b.code_key({Key::Char, c}));
   assert(b.keyboard_code == "041378");

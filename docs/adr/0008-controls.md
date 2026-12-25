@@ -1,6 +1,6 @@
 # 0008 Controls with four tabs
 
-Status: accepted
+Status: superseded by 0016
 Date: 2026-12-21
 
 ## Context

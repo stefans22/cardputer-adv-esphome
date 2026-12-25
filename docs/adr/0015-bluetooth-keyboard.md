@@ -38,7 +38,7 @@ Part of the difference is controller code that this component moves to flash; Bl
   (`CONFLICTS_WITH`). The proxy, once planned as the last stage, was dropped in favour of this keyboard.
 - The other device must use a US layout for this keyboard.
 - Only one device is connected at a time, and the first remembered one in range gets the connection.
-- Modifier keys are sent only together with another key.
+- Modifier keys are sent only together with another key; tapping them before it works, too (ADR 0016).
 - Controller code in flash stalls during flash erases; OTA updates therefore end the keyboard first.
 - Tested with Android 16: pairing, reconnecting, playback afterwards. Free heap was 149 KB with the keyboard on and
   returned to 197 KB after each use without falling over several rounds. The largest free block was not recorded.

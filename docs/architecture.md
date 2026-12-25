@@ -21,10 +21,10 @@ esphome/                           firmware configuration
     ui.yaml                        C++ includes, fonts, icons, colors, key wiring, timeouts, display lambda
     ha_bridge.yaml                 API actions from HA, events to HA (commands, questions)
     favorites.yaml                 fixed favorites fallback (empty)
-    audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, G0, emergency stop, LED
+    audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, talk key, G0, emergency stop, LED
     media_player.yaml              mixer, media player, URL rewrite
-    sleep.yaml                     deep sleep: timeout, Ctrl + Esc, wake-up on keys and G0, Stay awake switch
-    bluetooth_keyboard.yaml        Bluetooth keyboard: start (Ctrl + B), end (G0), key wiring
+    sleep.yaml                     deep sleep: timeout, wake-up on keys and G0, Stay awake switch
+    bluetooth_keyboard.yaml        Bluetooth keyboard: start, end, key wiring
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
@@ -42,16 +42,16 @@ docs/                              documentation and ADRs
 
 ESPHome loads `cardputer/` from GitHub at the version given in `cardputer-remote.yaml`. Paths to headers and
 components are relative to the YAML file that names them. `scripts/build.sh` builds `esphome/local.yaml`, a generated
-copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
+copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml` refers to IDs from `media_player.yaml` (pause while talking, emergency stop, LED).
 
 ## Firmware
 
 - **Input:** `tca8418.on_key` delivers the key number, `ui::decode` turns it into a character or special key
-  (modifiers arrive as binary sensors). `ui::State::handle` updates the state and leaves outputs
-  (`take_command`, `has_question`, `has_text`, `player_changed`, `active_entity_changed`, `stop_audio`) that the lambda in
+  (modifiers arrive as binary sensors; `ui::State::layer` tells which layer is on top, ADR 0016). `ui::State::handle` updates the state and leaves outputs
+  (`take_command`, `has_question`, `has_text`, `player_changed`, `active_entity_changed`, `keyboard_requested`) that the lambda in
   `ui.yaml` collects and hands to scripts.
 - **Display:** `update_interval: never`; redrawn after keys, after data from HA, every 30 s (clock) and every second
-  in the music view during playback. The lambda gathers fonts, colors and status values and calls `ui::draw`.
+  while a player is shown during playback. The lambda gathers fonts, colors and status values and calls `ui::draw`.
   Fonts use 4 bits per pixel (anti-aliasing); text on grey areas passes that background color.
 - **Motion:** the BMI270 (I²C 0x69) is polled every 100 ms; movement turns the display on. Its interrupt pins are
   not connected (schematic), so only the keyboard and G0 could wake the device from deep sleep.
@@ -63,7 +63,7 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
 
-- **Bluetooth keyboard:** Ctrl + B stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
+- **Bluetooth keyboard:** starting it stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
   sleep and OTA updates unload both. In between, `ui.yaml` ignores keys and `bluetooth_keyboard.yaml` turns every press
   and release into HID reports. The media player refuses to play meanwhile. Wi-Fi stays connected (ADR 0015).
 
@@ -75,14 +75,15 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 | HA → device | action `hello` | asks for a hello event, e.g. after the integration was reloaded |
 | HA → device | action `set_favorites` | up to 9 entries with state, resent on every change |
 | HA → device | action `set_players` | all Music Assistant players |
-| HA → device | action `set_now_playing` | title, position, volume of the active player |
+| HA → device | action `set_now_playing` | title, position, volume of the player on the display |
 | HA → device | action `set_entities` | searchable entities (search label + favorites) |
-| HA → device | action `set_detail` | state of the entity opened from the search |
-| device → HA | event `esphome.cardputer_active` | another player is shown, or an entity from the search opened or closed |
-| device → HA | event `esphome.cardputer_command` | toggle, step, nudge, set, play_pause, next, previous |
+| HA → device | action `set_detail` | state of the entity in the control view; lights add `;color;kelvin/percent` |
+| device → HA | event `esphome.cardputer_active` | another player is shown, or the control view opened or closed |
+| device → HA | event `esphome.cardputer_command` | toggle, step, nudge, set, color, white, white_step, play_pause, next, previous; keys of the Apple TV remote |
 | device → HA | event `esphome.cardputer_question` | typed question for `conversation.process` |
 | HA → device | action `set_answer` | answer or error; without one the device gives up after 60 s |
 | HA → device | infrared entity | raw timings from a brand integration, sent by the infrared LED (ADR 0013) |
+| HA → device | action `set_tvs` | Apple TVs: remote entity, name, media player |
 | HA → device | action `set_text_field` | text field open on a TV (entity and name, empty = none) |
 | device → HA | event `esphome.cardputer_text` | text for that field is ready; the event does not contain it (ADR 0014) |
 | HA → device | action `take_text` | returns the text as its response |
@@ -96,7 +97,7 @@ changed. When a message cannot be delivered (deep sleep), it stays silent until 
 ## Audio
 
 ES8311 without MCLK on one I²S bus, 16 kHz, 32 bits per channel; microphone and speaker never run at the same time
-(ADR 0009). The mixer puts media and spoken answers on the speaker. G0 pauses playback, empties the mixer inputs,
+(ADR 0009). The mixer puts media and spoken answers on the speaker. The talk key pauses playback, empties the mixer inputs,
 stops the speaker and then starts voice_assistant.
 
 ## Memory (no PSRAM)

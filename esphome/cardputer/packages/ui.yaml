@@ -100,7 +100,8 @@ font:
       - "\U000F167A"  # robot-outline
       - "\U000F05D6"  # alert-circle-outline
       - "\U000F0349"  # magnify
-      - "\U000F030C"  # keyboard
+      - "\U000F0EC5"  # remote-tv
+      - "\U000F00AF"  # bluetooth
 
 color:
   - id: c_bar
@@ -125,6 +126,7 @@ tca8418:
         id(last_activity) = millis();
         id(last_input) = millis();
         if (!id(backlight).current_values.is_on()) {
+          ui::state().tapping = 0;
           id(backlight).turn_on().perform();  // the wake-up key is swallowed
           return;
         }
@@ -134,12 +136,12 @@ tca8418:
           id(ble_kbd).stop();
           return;
         }
-        ui::Input in = ui::decode(x, s.mods);
+        s.now_ms = millis();
+        ui::Input in = ui::decode(x, s.take_mods(x));
         bool secret = s.view == ui::View::Text;  // may be a password: keep it out of the log
         bool changed = s.handle(in);
         if (!secret) {
-          ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
-                   s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+          ESP_LOGD("ui", "Key %u: %s -> %s", x, ui::describe(in).c_str(), ui::view_name(s.view));
         }
         ui::Command c;
         if (s.take_command(c)) {
@@ -161,15 +163,6 @@ tca8418:
         if (s.keyboard_requested) {
           s.keyboard_requested = false;
           id(keyboard_start).execute();
-        }
-        if (s.sleep_requested) {
-          s.sleep_requested = false;
-          id(go_to_sleep).execute();
-        }
-        if (s.stop_audio) {
-          s.stop_audio = false;
-          ESP_LOGI("ui", "Emergency stop");
-          id(stop_all).execute();
         }
         if (changed) id(screen).update();
 
@@ -201,37 +194,43 @@ binary_sensor:
       - lambda: |-
           id(last_activity) = millis();
           if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();
-  # Modifiers as pressed/released; position in the TCA8418 matrix (row, column).
+  # Modifiers as pressed/released: held, or tapped for the next key (ui_state.h); position in the TCA8418 matrix (row, column).
   - platform: tca8418
     id: key_fn
     row: 0
     col: 2
     internal: true
-    on_state: [lambda: "ui::state().set_mod(ui::FN, x);"]
+    on_state: [lambda: "if (ui::state().set_mod(ui::FN, x, millis())) id(screen).update();"]
   - platform: tca8418
     id: key_shift
     row: 0
     col: 6
     internal: true
-    on_state: [lambda: "ui::state().set_mod(ui::SHIFT, x);"]
+    on_state: [lambda: "if (ui::state().set_mod(ui::SHIFT, x, millis())) id(screen).update();"]
   - platform: tca8418
     id: key_ctrl
     row: 0
     col: 3
     internal: true
-    on_state: [lambda: "ui::state().set_mod(ui::CTRL, x);"]
+    on_state: [lambda: "if (ui::state().set_mod(ui::CTRL, x, millis())) id(screen).update();"]
   - platform: tca8418
     id: key_opt
     row: 0
     col: 7
     internal: true
-    on_state: [lambda: "ui::state().set_mod(ui::OPT, x);"]
+    on_state:
+      - lambda: |-
+          // Opt is the talk key (audio.yaml); only for a Bluetooth device it is a modifier
+          if (ui::state().keyboard == ui::Keyboard::Off || (!x && id(key_ptt).state))
+            id(key_ptt).publish_state(x);
+          else if (ui::state().set_mod(ui::OPT, x, millis()))
+            id(screen).update();
   - platform: tca8418
     id: key_alt
     row: 1
     col: 3
     internal: true
-    on_state: [lambda: "ui::state().set_mod(ui::ALT, x);"]
+    on_state: [lambda: "if (ui::state().set_mod(ui::ALT, x, millis())) id(screen).update();"]
 
 interval:
   - interval: 1s
@@ -241,6 +240,9 @@ interval:
               millis() - id(last_activity) > ${backlight_timeout_s} * 1000UL) {
             id(backlight).turn_off().perform();
           }
+  - interval: 500ms
+    then:
+      - lambda: if (ui::state().expire_mods(millis())) id(screen).update();
   - interval: 30s
     then:
       - component.update: screen  # refresh clock, Wi-Fi and battery
@@ -250,7 +252,7 @@ interval:
           condition:
             lambda: |-
               auto &s = ui::state();
-              return s.view == ui::View::Music && s.np.state == "playing" && id(backlight).current_values.is_on();
+              return s.shows_media() && s.np.state == "playing" && id(backlight).current_values.is_on();
           then:
             - component.update: screen
 
