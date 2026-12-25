@@ -208,7 +208,9 @@ void BleKeyboard::stop() {
     ble_npl_event_deinit(&passkey_event);
     rc = nimble_port_deinit();  // frees host and controller
   }
-  if (rc != 0) ESP_LOGE(TAG, "Bluetooth did not stop cleanly: %d", rc);
+  if (rc != 0) {
+    ESP_LOGE(TAG, "Bluetooth did not stop cleanly: %d", rc);
+  }
   if (this->bonds_changed_.exchange(false)) {
     this->pref_.save(this->bonds_.get());
     global_preferences->sync();
@@ -265,7 +267,9 @@ void BleKeyboard::inject_passkey() {
   io.action = BLE_SM_IOACT_INPUT;
   io.passkey = this->passkey_;
   int rc = ble_sm_inject_io(this->pairing_conn_, &io);
-  if (rc != 0) ESP_LOGW(TAG, "Code not accepted: %d", rc);
+  if (rc != 0) {
+    ESP_LOGW(TAG, "Code not accepted: %d", rc);
+  }
 }
 
 void BleKeyboard::on_sync() {
@@ -284,7 +288,9 @@ void BleKeyboard::on_sync() {
     v.authenticated = (k.flags >> 2) & 1;
     v.sc = (k.flags >> 3) & 1;
     int rc = ours ? ble_store_write_our_sec(&v) : ble_store_write_peer_sec(&v);
-    if (rc != 0) ESP_LOGW(TAG, "Pairing not restored: %d", rc);
+    if (rc != 0) {
+      ESP_LOGW(TAG, "Pairing not restored: %d", rc);
+    }
   };
   const Bonds &b = *this->bonds_;
   for (uint8_t i = 0; i < std::min(b.our_count, Bonds::MAX_KEYS); i++) restore_key(b.our[i], true);
@@ -362,7 +368,9 @@ void BleKeyboard::advertise_() {
   if (rc == 0)
     rc = ble_gap_adv_start(BLE_OWN_ADDR_PUBLIC, nullptr, BLE_HS_FOREVER, &params,
                            [](ble_gap_event *event, void *) { return instance->on_gap_event(event); }, nullptr);
-  if (rc != 0 && ble_hs_is_enabled()) ESP_LOGW(TAG, "Advertising failed: %d", rc);
+  if (rc != 0 && ble_hs_is_enabled()) {
+    ESP_LOGW(TAG, "Advertising failed: %d", rc);
+  }
   this->next_status_ = Status::WAITING;
 }
 

@@ -137,8 +137,10 @@ tca8418:
         ui::Input in = ui::decode(x, s.mods);
         bool secret = s.view == ui::View::Text;  // may be a password: keep it out of the log
         bool changed = s.handle(in);
-        if (!secret) ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
-                 s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+        if (!secret) {
+          ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
+                   s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+        }
         ui::Command c;
         if (s.take_command(c)) {
           ESP_LOGI("ui", "Command %s %s %.0f", c.command.c_str(), c.entity.c_str(), c.value);
