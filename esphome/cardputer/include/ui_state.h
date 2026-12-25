@@ -22,7 +22,7 @@ inline const char *tr(const char *en, const char *de) { return language() == Lan
 enum Mod : uint8_t { FN = 1, SHIFT = 2, CTRL = 4, OPT = 8, ALT = 16 };
 enum class Key : uint8_t { None, Char, Enter, Tab, Backspace, Delete, Escape, Up, Down, Left, Right, Modifier };
 enum class Mode : uint8_t { NAV, ABC };
-enum class View : uint8_t { Favorites, Control, Music, Search, Assist };
+enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Text };
 // Push-to-talk phases
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 
@@ -101,6 +101,7 @@ inline const char *view_name(View v) {
     case View::Music: return "Music";
     case View::Search: return "Search";
     case View::Assist: return "Assist";
+    case View::Text: return "Text";
   }
   return "";
 }
@@ -170,6 +171,7 @@ constexpr IconCode ICONS[] = {
     {"play", 0xF040A}, {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
     {"volume-high", 0xF057E}, {"chevron-left", 0xF0141}, {"chevron-right", 0xF0142},
     {"microphone", 0xF036C}, {"robot-outline", 0xF167A}, {"alert-circle-outline", 0xF05D6}, {"magnify", 0xF0349},
+    {"keyboard", 0xF030C},
 };
 
 inline uint32_t icon_code(const std::string &name) {
@@ -394,6 +396,43 @@ struct State {
   bool sleep_requested = false;  // Ctrl + Esc key: deep sleep now
   bool active_entity_changed = false;  // detail view opened/closed, HA should send the state
 
+  // ---------- Text field on a TV ----------
+  enum class TextStatus : uint8_t { None, Sending, Sent, Failed };
+  std::string field_entity, field_name;  // open text field; empty = none
+  std::string text_out;                  // sent text until HA takes it
+  std::string text_error;
+  TextStatus text_status = TextStatus::None;
+  bool text_unsent = false;              // typed since the last Enter
+  bool has_text = false;                 // output: tell HA that text_out is ready
+
+  // HA reports the open text field. Opens the view only from a list, never during typing, talking or adjusting.
+  void set_text_field(const std::string &entity, const std::string &name) {
+    bool same = entity == field_entity;
+    field_entity = entity;
+    field_name = name;
+    if (same) return;
+    if (view == View::Text) {
+      // With unsent text the view stays: the next keys would otherwise toggle favorites
+      if (entity.empty() && !text_unsent) back_to_dashboard();
+      return;
+    }
+    bool list = view == View::Favorites || (view == View::Music && !player_list);
+    if (!entity.empty() && list && (voice == Voice::Idle || voice == Voice::Error)) open_tab(View::Text);
+  }
+
+  std::string take_text() {
+    std::string t;
+    t.swap(text_out);
+    return t;
+  }
+
+  void set_text_result(const std::string &error) {
+    if (text_status != TextStatus::Sending) return;  // edited or left in the meantime
+    text_status = error.empty() ? TextStatus::Sent : TextStatus::Failed;
+    text_error = error;
+    if (!error.empty()) text_unsent = true;
+  }
+
   // ---------- Search ----------
   static constexpr size_t MAX_ENTITIES = 300;
   std::vector<Entity> entities;
@@ -556,6 +595,7 @@ struct State {
       case View::Search: return 1;
       case View::Assist: return 2;
       case View::Music: return 3;
+      case View::Text: return 4;
       default: return 0;
     }
   }
@@ -569,10 +609,12 @@ struct State {
   void open_tab(View v) {
     close_detail();
     view = v;
-    mode = (v == View::Search || v == View::Assist) ? Mode::ABC : Mode::NAV;
+    mode = (v == View::Search || v == View::Assist || v == View::Text) ? Mode::ABC : Mode::NAV;
     input.clear();
     caret = 0;
     player_list = false;
+    text_unsent = false;
+    text_status = TextStatus::None;
   }
 
   // Returns true if the screen changes.
@@ -588,15 +630,20 @@ struct State {
       sleep_requested = true;
       return false;
     }
-    if (in.key == Key::Tab) {  // Tab always switches tabs: Favorites, Search, Assist, Music
-      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music};
-      open_tab(order[(tab_index(view) + 1) % 4]);
+    if (in.key == Key::Tab) {  // Tab always switches tabs; Text only while a text field is open
+      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Text};
+      int next = tab_index(view) + 1;
+      open_tab(order[next < (field_entity.empty() ? 4 : 5) ? next : 0]);
       return true;
     }
     std::string before = input;
     size_t caret_before = caret;
     bool redraw = mode == Mode::NAV ? handle_nav(in) : handle_abc(in);
     if (view == View::Search && (input != before || caret != caret_before)) update_search();
+    if (view == View::Text && input != before) {
+      text_unsent = true;
+      text_status = TextStatus::None;
+    }
     return redraw;
   }
 
@@ -729,6 +776,14 @@ struct State {
       case Key::Escape: back_to_dashboard(); return true;
       case Key::Enter:
         if (input.empty()) return false;
+        if (view == View::Text) {  // the text stays for corrections: sending again replaces it on the TV
+          if (field_entity.empty()) return false;
+          text_out = input;
+          text_status = TextStatus::Sending;
+          text_unsent = false;
+          has_text = true;
+          return true;
+        }
         if (view == View::Search && in.fn) {  // Fn + Enter: send the search text to Assist
           std::string text = input;
           open_tab(View::Assist);
@@ -780,6 +835,7 @@ struct State {
           if (mods & SHIFT) { chat_scroll++; return true; }  // scroll the history, the view limits it
           return history_step(1);
         }
+        if (view == View::Text) return false;
         if (hit_cursor == 0) return false;
         hit_cursor--;
         return true;
@@ -788,6 +844,7 @@ struct State {
           if (mods & SHIFT) { if (chat_scroll > 0) chat_scroll--; return true; }
           return history_step(-1);
         }
+        if (view == View::Text) return false;
         if (hit_cursor + 1 >= hits.size()) return false;
         hit_cursor++;
         return true;
