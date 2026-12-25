@@ -18,9 +18,9 @@
 | 4 | Typed questions for the conversation agent | done (Assist tab) |
 | 5 | Entity search with autocompletion | done |
 | – | Deep sleep with wake-up on keys | done, sleep current not measured |
-| – | Infrared transmitter for televisions | built, not tested on the device |
+| – | Infrared transmitter for televisions | done |
 | – | Bluetooth keyboard for tablets and phones | done |
-| – | Keyboard layers, control view for colors and players, Apple TV remote | built, not tested on the device |
+| – | Keyboard layers, control view for colors and players, Apple TV remote | done |
 
 ## Architecture decision records
 
