@@ -1,5 +1,5 @@
 // Draws example screens with the real include/ui_draw.h against the mock display (made-up data, English UI).
-// Usage: render <favorites|search|music|text>
+// Usage: render <favorites|search|music|text|keyboard>
 #include <algorithm>
 #include <string>
 #include "ui_draw.h"
@@ -38,6 +38,10 @@ int main(int argc, char **argv) {
     s.set_text_field("binary_sensor.apple_tv", "Living room Apple TV");
     s.input = "tiny computers";
     s.caret = s.input.size();
+  } else if (screen == "keyboard") {
+    s.keyboard = Keyboard::Passkey;
+    s.keyboard_code = 402913;
+    s.keyboard_layout = "US";
   } else if (screen == "music") {
     s.open_tab(View::Music);
   } else {

@@ -461,6 +461,13 @@ int main() {
     assert(w.view == View::Search);
   }
 
+  // Ctrl + B requests the Bluetooth keyboard and types nothing
+  State b;
+  b.open_tab(View::Search);
+  b.mods = CTRL;
+  b.handle(Input{Key::Char, 'b'});
+  assert(b.keyboard_requested && b.input.empty() && b.view == View::Search);
+
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");
   assert(domain_label("cover") == "Cover" && domain_label("weather") == "weather");

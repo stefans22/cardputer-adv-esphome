@@ -19,6 +19,7 @@
 | 5 | Entity search with autocompletion | done |
 | – | Deep sleep with wake-up on keys | done, sleep current not measured |
 | – | Infrared transmitter for televisions | built, not tested on the device |
+| – | Bluetooth keyboard for tablets and phones | built, not tested on the device |
 | 6 | Switchable passive BLE proxy | postponed |
 
 ## Architecture decision records
@@ -37,5 +38,6 @@
 - [0012 Home Assistant integration via HACS](adr/0012-home-assistant-integration.md)
 - [0013 Infrared through Home Assistant](adr/0013-infrared-through-home-assistant.md)
 - [0014 Text fields on TVs](adr/0014-text-fields-on-tvs.md)
+- [0015 Bluetooth keyboard with NimBLE, loaded on demand](adr/0015-bluetooth-keyboard.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

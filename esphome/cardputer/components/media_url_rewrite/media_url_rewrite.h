@@ -24,6 +24,7 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
   }
 
   void add_volume_speaker(speaker::Speaker *s) { this->volume_speakers_.push_back(s); }
+  void set_blocked(bool blocked) { this->blocked_ = blocked; }  // no playback while Bluetooth needs the memory
   void set_volume_defaults(float initial, float step) {
     this->volume = initial;
     this->volume_step_ = step;
@@ -55,6 +56,13 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
                        (!cmd.has_value() || *cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_UP ||
                         *cmd == media_player::MEDIA_PLAYER_COMMAND_VOLUME_DOWN);
     if (volume_only) return;
+    bool plays = call.get_media_url().has_value() || cmd == media_player::MEDIA_PLAYER_COMMAND_PLAY ||
+                 cmd == media_player::MEDIA_PLAYER_COMMAND_TOGGLE;
+    if (this->blocked_ && plays) {
+      ESP_LOGW("media_url_rewrite", "Not playing while the Bluetooth keyboard is on");
+      this->publish_state();
+      return;
+    }
     auto fwd = this->target_->make_call();
     if (cmd.has_value()) fwd.set_command(*cmd);
     if (call.get_announcement().has_value()) fwd.set_announcement(*call.get_announcement());
@@ -100,6 +108,7 @@ class RewritingMediaPlayer : public media_player::MediaPlayer, public Component 
   ESPPreferenceObject volume_pref_;
   float volume_step_{0.05f};
   bool enabled_{true};
+  bool blocked_{false};
   uint16_t port_{8123};
 };
 
