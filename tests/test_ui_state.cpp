@@ -86,6 +86,7 @@ int main() {
   Favorite f = parse_favorite("light.wz;Wohnzimmer;mdi:ceiling-light;on;80 %;80");
   assert(f.entity == "light.wz" && f.name == "Wohnzimmer" && f.text == "80 %" && f.level == 80);
   assert(parse_favorite("lock.tuer").name == "lock.tuer");
+  assert(parse_favorite("media_player.tv;TV;;on;an;").level == -1);  // infrared TV: volume unknown
   assert(icon_for(f) == utf8(0xF0769));
   assert(icon_for(parse_favorite("lock.tuer;Tür;;unlocked")) == utf8(0xF033F));  // domain default
   assert(icon_for(parse_favorite("vacuum.x;X;mdi:unbekannt")) == utf8(0xF04CE));  // star
@@ -318,18 +319,18 @@ int main() {
   // snapshot for deep sleep: round trip with and without the search list
   {
     State a;
-    a.set_favorites({"light.wz;Wohnzimmer;ceiling-light;on;80 %;80", "climate.bad;Bad;;heat;20,8 °C;21.5"});
+    a.set_favorites({"light.wz;Wohnzimmer;ceiling-light;on;80 %;80", "climate.bad;Bad;;heat;20,8 °C;21.5", "media_player.tv;TV;;on;an;"});
     a.set_players({"media_player.k;Küche", "media_player.b;Bad"});
     a.set_entities({"light.wz;Wohnzimmer;light", "switch.k;Kaffee;switch"});
     State b;
     b.restore(a.snapshot(true));
-    assert(b.favorites.size() == 2 && b.favorites[1].level == 21.5f && b.favorites[1].text == "20,8 °C");
+    assert(b.favorites.size() == 3 && b.favorites[2].level == -1 && b.favorites[1].level == 21.5f && b.favorites[1].text == "20,8 °C");
     assert(b.favorites[0].icon == "ceiling-light" && !b.favorites_from_ha);  // HA still has to confirm
     assert(b.players.size() == 2 && b.active_player() == "media_player.k");
     assert(b.entities.size() == 2 && b.entities[1].domain == "switch");
     State c;
     c.restore(a.snapshot(false));
-    assert(c.favorites.size() == 2 && c.entities.empty());
+    assert(c.favorites.size() == 3 && c.entities.empty());
     State d;
     d.restore("");  // empty or broken snapshot: nothing restored, no crash
     assert(d.favorites.empty() && d.players.empty());

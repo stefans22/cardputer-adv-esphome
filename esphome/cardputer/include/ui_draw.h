@@ -166,7 +166,7 @@ inline void draw_control(Display &it, const State &s, const Theme &t) {
   if (d == "climate") {
     it.printf(W / 2, TOP + 26, t.big, t.text, TextAlign::TOP_CENTER, "%.1f °C", f->level);
     it.printf(W / 2, TOP + 62, t.small, t.dim, TextAlign::TOP_CENTER, tr("Target · now %s", "Soll · Ist %s"), f->text.c_str());
-  } else if (d == "light" || d == "cover" || d == "media_player" || d == "fan") {  // value in percent
+  } else if (f->level >= 0 && (d == "light" || d == "cover" || d == "media_player" || d == "fan")) {  // value in percent
     it.printf(W / 2, TOP + 24, t.big, on ? t.text : t.dim, TextAlign::TOP_CENTER, "%.0f %%", f->level);
     bar(it, t, 20, TOP + 62, W - 40, 6, f->level / 100.0f);
   } else {

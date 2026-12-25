@@ -79,3 +79,9 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - ESPHome forwards events without the permission for actions, so that setup step is gone. Events get no error back:
   a typed question now times out after 60 s, otherwise the device would wait and never sleep.
 - `text` is not allowed as a variable name of an ESPHome API action.
+
+## Infrared
+
+- ESPHome's LED strip takes 192 RMT symbols by default, all four transmit blocks of the ESP32-S3. One LED needs 24, so
+  it now gets one block and the infrared transmitter another.
+- The state of a Home Assistant button is the time of the last press; the favorites showed it and cut off the name.

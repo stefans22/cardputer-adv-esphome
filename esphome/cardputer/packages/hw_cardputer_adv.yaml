@@ -32,8 +32,22 @@ light:
     chipset: WS2812
     channel_colors: GRB
     use_psram: false
+    rmt_symbols: 48  # one of the four RMT blocks; the default takes all four and leaves none for infrared
     restore_mode: ALWAYS_OFF
     default_transition_length: 0s
+
+# Infrared LED on GPIO44 to ground through 22 Ω (schematic): active high, off while idle. There is no receiver.
+# Home Assistant sends the codes through the infrared entity (ADR 0013).
+remote_transmitter:
+  id: ir_tx
+  pin: GPIO44
+  carrier_duty_percent: 33%
+  non_blocking: true
+
+infrared:
+  - platform: ir_rf_proxy
+    name: Infrared
+    remote_transmitter_id: ir_tx
 
 display:
   # ST7789V2, 1.14", 240 x 135.
