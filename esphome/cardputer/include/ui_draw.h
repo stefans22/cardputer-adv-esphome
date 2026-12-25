@@ -307,8 +307,8 @@ inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
   center(TOP + 2, t.normal, t.accent, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
   switch (s.keyboard) {
     case Keyboard::Passkey:
-      it.printf(W / 2, TOP + 24, t.big, t.text, TextAlign::TOP_CENTER, "%06u", (unsigned) s.keyboard_code);
-      center(TOP + 62, t.small, t.dim, tr("Enter this code on the other device", "Code auf dem anderen Gerät eingeben"));
+      center(TOP + 24, t.big, t.text, (s.keyboard_code + std::string(6 - s.keyboard_code.size(), '-')).c_str());
+      center(TOP + 62, t.small, t.dim, tr("Type the code from the other device + Enter", "Code vom anderen Gerät tippen + Enter"));
       break;
     case Keyboard::Connected: center(TOP + 34, t.normal, t.text, tr("Connected", "Verbunden")); break;
     case Keyboard::Failed:

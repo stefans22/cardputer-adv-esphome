@@ -6,7 +6,7 @@ ble_keyboard:
     - lambda: |-
         auto &s = ui::state();
         s.keyboard = static_cast<ui::Keyboard>(id(ble_kbd).status());
-        s.keyboard_code = id(ble_kbd).passkey();
+        s.keyboard_code.clear();
         id(mp).set_blocked(id(ble_kbd).is_active());
         id(last_activity) = millis();
         if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();  // e.g. for the pairing code
@@ -22,6 +22,12 @@ ble_keyboard:
         if (pressed && in.fn && in.ch == 'l') {
           id(keyboard_layout) = (id(keyboard_layout) + 1) % hid::LAYOUTS;
           s.keyboard_layout = hid::layout_name(static_cast<hid::Layout>(id(keyboard_layout)));
+          id(screen).update();
+          return;
+        }
+        if (s.keyboard == ui::Keyboard::Passkey) {
+          if (!pressed) return;
+          if (s.code_key(in)) id(ble_kbd).enter_passkey(atoi(s.keyboard_code.c_str()));
           id(screen).update();
           return;
         }

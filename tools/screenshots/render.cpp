@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
     s.caret = s.input.size();
   } else if (screen == "keyboard") {
     s.keyboard = Keyboard::Passkey;
-    s.keyboard_code = 402913;
+    s.keyboard_code = "4029";
     s.keyboard_layout = "US";
   } else if (screen == "music") {
     s.open_tab(View::Music);

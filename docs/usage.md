@@ -147,8 +147,8 @@ but neither the device log nor Home Assistant's database gets it.
 For tablets, phones and computers without Home Assistant. **Ctrl + B** stops playback and starts Bluetooth, **G0** ends it
 and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
 
-**Pairing (once per device):** press Ctrl + B, choose "Cardputer Remote" in the Bluetooth settings of the other device and
-enter the code from the display there. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
+**Pairing (once per device):** press Ctrl + B, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
+type the code it shows on the Cardputer and press Enter, within 30 seconds. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
 reconnect on their own when the keyboard is on. Only one can be connected: to change, turn off Bluetooth on the other one.
 If a device no longer connects, remove the keyboard there and pair it again.
 

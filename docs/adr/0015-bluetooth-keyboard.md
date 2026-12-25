@@ -24,7 +24,8 @@ Part of the difference is controller code that this component moves to flash; Bl
   `BT_CTRL_RUN_IN_FLASH_ONLY` the controller's code in flash.
 - Never together with audio: starting stops playback and voice, the player refuses to play, G0 ends the keyboard.
 - Wi-Fi stays connected through ESP-IDF's software coexistence, which needs the Wi-Fi power save that is already on.
-- Pairing with LE Secure Connections and a code shown on the display. Without a code anyone nearby could connect while the
+- Pairing with LE Secure Connections and a code that the other side shows and the user types here. The other way round
+  fails on Android: when a keyboard shows a code, Android does not ask for it but uses one of its own. Without a code anyone nearby could connect while the
   keyboard waits and receive what is typed.
 - NimBLE's flash storage is off. The component keeps up to three pairings in one ESPHome preference (0.4 KB) that is
   compared before writing: one or two writes when a device is paired, none when it connects or while typing.

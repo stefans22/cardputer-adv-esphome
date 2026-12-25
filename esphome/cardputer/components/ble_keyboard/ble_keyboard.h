@@ -51,7 +51,8 @@ class BleKeyboard : public Component
   void stop();
   bool is_active() const { return this->active_; }
   Status status() const { return this->status_; }
-  uint32_t passkey() const { return this->passkey_; }
+  // Answer to Status::PASSKEY: the code the other side shows
+  void enter_passkey(uint32_t passkey);
 
   // One key with its HID modifiers, 0/0 = all keys released
   void send(uint8_t mods, uint8_t usage);
@@ -71,6 +72,7 @@ class BleKeyboard : public Component
   void on_sync();
   int on_gap_event(ble_gap_event *event);
   void collect_bonds();
+  void inject_passkey();
 
  protected:
   void advertise_();
@@ -90,7 +92,8 @@ class BleKeyboard : public Component
 
   // written by the host task
   std::atomic<Status> next_status_{Status::OFF};
-  std::atomic<uint32_t> passkey_{0};
+  std::atomic<uint32_t> passkey_{0};         // from the main loop to the host task
+  std::atomic<uint16_t> pairing_conn_{0xFFFF};
   std::atomic<uint16_t> conn_{0xFFFF};  // set while the host has subscribed over an encrypted link
   std::atomic<bool> bonds_changed_{false};
 };

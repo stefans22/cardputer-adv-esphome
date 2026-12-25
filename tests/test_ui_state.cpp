@@ -467,6 +467,13 @@ int main() {
   b.mods = CTRL;
   b.handle(Input{Key::Char, 'b'});
   assert(b.keyboard_requested && b.input.empty() && b.view == View::Search);
+  // pairing code: six digits, then Enter
+  for (char c : std::string("04x1378")) assert(!b.code_key({Key::Char, c}));
+  assert(b.keyboard_code == "041378");
+  assert(!b.code_key({Key::Char, '9'}) && b.keyboard_code.size() == 6);
+  assert(b.code_key({Key::Enter}));
+  b.code_key({Key::Backspace});
+  assert(b.keyboard_code == "04137" && !b.code_key({Key::Enter}));
 
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");

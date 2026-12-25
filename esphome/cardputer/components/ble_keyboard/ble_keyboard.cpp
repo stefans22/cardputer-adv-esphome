@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstring>
 #include <esp_heap_caps.h>
-#include <esp_random.h>
 #include <host/ble_hs.h>
 #include <host/ble_store.h>
 #include <host/util/util.h>
@@ -28,6 +27,7 @@ static constexpr uint32_t COLLECT_DELAY_MS = 3000;  // the other side has finish
 
 static BleKeyboard *instance;  // NOLINT, for the C callbacks
 static ble_npl_callout collect_timer;
+static ble_npl_event passkey_event;
 static uint16_t input_handle;
 static uint8_t battery_level;
 
@@ -159,11 +159,13 @@ void BleKeyboard::start(uint8_t battery) {
   }
   ble_npl_callout_init(&collect_timer, nimble_port_get_dflt_eventq(),
                        [](ble_npl_event *) { instance->collect_bonds(); }, nullptr);
+  ble_npl_event_init(&passkey_event, [](ble_npl_event *) { instance->inject_passkey(); }, nullptr);
   ble_hs_cfg.sync_cb = [] { instance->on_sync(); };
   ble_hs_cfg.store_status_cb = ble_store_util_status_rr;  // a fourth pairing replaces the oldest
-  // The device shows a code that has to be entered on the other side. Without it anyone nearby could connect while it
-  // waits and read along.
-  ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_ONLY;
+  // The other side shows a code that has to be typed here. Without it anyone nearby could connect while the keyboard
+  // waits and read along. The other way round (code on this display) fails on Android: for a keyboard it never asks for
+  // the code but makes up its own (PIN_REQUEST in its BondStateMachine).
+  ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_KEYBOARD_ONLY;
   ble_hs_cfg.sm_bonding = 1;
   ble_hs_cfg.sm_mitm = 1;
   ble_hs_cfg.sm_sc = 1;
@@ -179,6 +181,7 @@ void BleKeyboard::start(uint8_t battery) {
   if (rc != 0 || esp_nimble_enable(reinterpret_cast<void *>(host_task)) != ESP_OK) {
     ESP_LOGE(TAG, "Bluetooth keyboard did not start: %d", rc);
     ble_npl_callout_deinit(&collect_timer);
+    ble_npl_event_deinit(&passkey_event);
     nimble_port_deinit();
     this->bonds_.reset();
     return;
@@ -202,6 +205,7 @@ void BleKeyboard::stop() {
   if (rc == 0) {
     if (collect) this->collect_bonds();  // paired in the last seconds
     ble_npl_callout_deinit(&collect_timer);
+    ble_npl_event_deinit(&passkey_event);
     rc = nimble_port_deinit();  // frees host and controller
   }
   if (rc != 0) ESP_LOGE(TAG, "Bluetooth did not stop cleanly: %d", rc);
@@ -248,7 +252,21 @@ void BleKeyboard::send(uint8_t mods, uint8_t usage) {
   this->queue_[(this->head_ + this->count_++) % QUEUE] = {mods, usage};
 }
 
+void BleKeyboard::enter_passkey(uint32_t passkey) {
+  if (!this->active_) return;
+  this->passkey_ = passkey;
+  ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &passkey_event);  // pairing runs in the host task
+}
+
 // ---------- NimBLE host task ----------
+
+void BleKeyboard::inject_passkey() {
+  ble_sm_io io{};
+  io.action = BLE_SM_IOACT_INPUT;
+  io.passkey = this->passkey_;
+  int rc = ble_sm_inject_io(this->pairing_conn_, &io);
+  if (rc != 0) ESP_LOGW(TAG, "Code not accepted: %d", rc);
+}
 
 void BleKeyboard::on_sync() {
   // Hand the pairings to the stack's own store, which lives in RAM (CONFIG_BT_NIMBLE_NVS_PERSIST is off)
@@ -359,13 +377,9 @@ int BleKeyboard::on_gap_event(ble_gap_event *event) {
       this->advertise_();
       return 0;
     case BLE_GAP_EVENT_PASSKEY_ACTION:
-      if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
-        ble_sm_io io{};
-        io.action = BLE_SM_IOACT_DISP;
-        io.passkey = esp_random() % 1000000;
-        this->passkey_ = io.passkey;
+      if (event->passkey.params.action == BLE_SM_IOACT_INPUT) {
+        this->pairing_conn_ = event->passkey.conn_handle;
         this->next_status_ = Status::PASSKEY;
-        ble_sm_inject_io(event->passkey.conn_handle, &io);
       }
       return 0;
     case BLE_GAP_EVENT_REPEAT_PAIRING:  // the other side forgot the keyboard: replace the old pairing

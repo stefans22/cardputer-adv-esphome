@@ -99,3 +99,6 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - ESPHome 2026.12 replaced the key listeners of `tca8418` with a generated function (`KEY_PUBLISHER`), so v2.2.0-beta.2 did
   not build there. The component supports both; the release workflow now builds with the latest ESPHome first. 2026.12
   also moves from ESP-IDF 5.5 to 6.1.
+- First test with Android 16: pairing failed at once with 1028 (0x404, confirm value failed). The keyboard showed the code
+  and Android should have asked for it. Its `BondStateMachine` handles every keyboard as in classic Bluetooth instead: it
+  makes up a PIN and submits it. Now the phone shows the code and the Cardputer takes the input.
