@@ -2,8 +2,8 @@
 
 Releases are created automatically by [semantic-release](https://semantic-release.gitbook.io/) in the GitHub Actions
 workflow `.github/workflows/release.yml` on every push to `main`. It reads the commit messages since the last tag,
-decides the next version, creates the tag `vX.Y.Z` and a GitHub release with generated notes. Nothing is published to
-npm and no files are committed back.
+decides the next version, writes it to the integration's `manifest.json`, commits that to `main` and creates the tag
+`vX.Y.Z` and a GitHub release with generated notes. Nothing is published to npm.
 
 ## Commit messages
 
@@ -25,10 +25,14 @@ their `cardputer-remote.yaml` or set up the integration again, and a new protoco
    To test an unreleased branch, push it and put its name after the `@` in the device's `cardputer-remote.yaml`.
    ESPHome caches a branch for a day; "Clean all" in the Device Builder fetches it again.
 2. Push to `main`. The workflow decides whether a release is due; check the Actions tab and the Releases page.
+3. Run `git pull` afterwards: the release has added a commit to `main`.
 
-HACS offers the GitHub release as an update of the integration. It shows the release version; `version` in the
-integration's `manifest.json` stays `0.0.0`, because releases commit nothing back. To test an unreleased branch in Home
-Assistant, copy `custom_components/cardputer_remote/` to `/config/custom_components/` and restart.
+HACS offers the GitHub release as an update of the integration. Home Assistant shows the `version` from
+`manifest.json`; never change it by hand. A ZIP asset with the version filled in (`zip_release` in HACS) would avoid the
+commit, but then HACS could no longer install branches.
+
+To test an unreleased branch of the integration, push it, call the action `update.install` for its HACS update entity
+with the branch name as `version` and restart Home Assistant.
 
 Users update the firmware by changing the version in their `cardputer-remote.yaml`; see
 [setup.md](setup.md#5-updating).

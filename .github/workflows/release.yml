@@ -13,7 +13,7 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # create the tag and the GitHub release
+      contents: write       # commit the version, create the tag and the GitHub release
       issues: write         # comment on released issues
       pull-requests: write  # comment on released pull requests
     steps:
@@ -26,5 +26,5 @@ jobs:
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # no package.json: the plugins in .releaserc.json ship with semantic-release
-        run: npx --yes semantic-release@26
+        # no package.json: all other plugins in .releaserc.json ship with semantic-release
+        run: npx --yes -p semantic-release@26 -p @semantic-release/exec@7 semantic-release
