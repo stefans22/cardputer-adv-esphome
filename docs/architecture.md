@@ -31,6 +31,7 @@ custom_components/cardputer_remote/  Home Assistant integration (ADR 0012)
   bridge.py                        events from the device, lists and states to the device
   entries.py                       entries "entity_id;name;icon;state;text;value", meaning of commands per domain
   config_flow.py                   setup dialog: device and labels
+  brand/                           icon, rendered from docs/images/icon.svg (256 and 512 px)
 docs/                              documentation and ADRs
 ```
 
