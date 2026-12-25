@@ -1,5 +1,5 @@
 # M5Stack Cardputer-Adv as a remote for Home Assistant and Music Assistant.
-# Copy this file and the cardputer/ folder to /config/esphome (see docs/setup.md).
+# Copy only this file to /config/esphome (see docs/setup.md); ESPHome loads the firmware from GitHub.
 substitutions:
   name: cardputer-remote
   friendly_name: Cardputer Remote
@@ -19,6 +19,15 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
 
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret cardputer_api_key
+
 packages:
-  # all firmware parts; new parts are added inside cardputer/, this file stays as it is
-  remote: !include cardputer/remote.yaml
+  # The firmware. To update, change the version after the @ (github.com/stefans22/cardputer-adv-esphome/releases)
+  # and install.
+  remote: github://stefans22/cardputer-adv-esphome/esphome/cardputer/remote.yaml@v2.0.0

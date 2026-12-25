@@ -32,5 +32,6 @@
 - [0008 Controls with four tabs](adr/0008-controls.md)
 - [0009 Audio path without MCLK and without full duplex](adr/0009-audio-path.md)
 - [0010 Deep sleep with wake-up on keys](adr/0010-deep-sleep.md)
+- [0011 Load the firmware from GitHub](adr/0011-firmware-from-github.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

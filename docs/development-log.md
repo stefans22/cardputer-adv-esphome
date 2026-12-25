@@ -66,3 +66,8 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
   Cardputer-Adv). Since the load draws straight from the cell, plugging in or out shows as a voltage jump of
   charge current x internal resistance; `ui::ChargeDetector` uses that, a slow drift and a comparison across deep
   sleep. Thresholds are estimates until measured on the device.
+
+## Firmware from GitHub
+
+- v1.1.0 loaded as a remote package failed on the header and component paths, which were relative to the
+  configuration folder. Paths relative to the YAML file work in both cases (ADR 0011).

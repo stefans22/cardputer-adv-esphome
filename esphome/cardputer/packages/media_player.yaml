@@ -52,5 +52,5 @@ media_player:
 external_components:
   - source:
       type: local
-      path: cardputer/components
+      path: ../../cardputer/components  # relative to this file (ADR 0011)
     components: [media_url_rewrite]

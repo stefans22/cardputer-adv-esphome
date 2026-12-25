@@ -16,17 +16,12 @@ newer than the one in your Device Builder. Update with `nix flake update`.
 
 ## 2. Device in the ESPHome Device Builder
 
-Copy the content of `esphome/` to `/config/esphome/`:
+Copy `esphome/cardputer-remote.yaml` to `/config/esphome/` and set the version after the `@` in its last line to the
+[latest release](https://github.com/stefans22/cardputer-adv-esphome/releases). ESPHome loads everything else from
+GitHub when building, so the Device Builder needs internet access.
 
-```
-/config/esphome/
-  secrets.yaml              shared by all devices: wifi_ssid, wifi_password, cardputer_api_key
-  cardputer-remote.yaml     from esphome/
-  cardputer/                from esphome/cardputer/ (packages, include, components)
-```
-
-Do not copy `secrets.yaml.example`, a local `secrets.yaml` or `.esphome/`. Create the API key with
-`openssl rand -base64 32`; OTA uses the same key.
+The shared `/config/esphome/secrets.yaml` needs `wifi_ssid`, `wifi_password` and `cardputer_api_key`. Create the API
+key with `openssl rand -base64 32`; OTA uses the same key.
 
 Options in `cardputer-remote.yaml` under `substitutions`:
 
@@ -87,7 +82,9 @@ the "Stay awake" switch on the device page first (or press a key right before in
 
 ## 5. Updating
 
-- Firmware: copy `esphome/cardputer/` to `/config/esphome/` and install via OTA. Your `cardputer-remote.yaml` can stay
-  as it is: new parts are included by `cardputer/remote.yaml`, and new options have defaults there.
+- Firmware: change the version after the `@` in `cardputer-remote.yaml` and install via OTA. To go back, enter the
+  old version. New options have defaults in the firmware, so nothing else in the file has to change.
+- From 1.x: add the `wifi:` and `api:` blocks and the `remote:` line from the new `cardputer-remote.yaml` to yours and
+  keep your `substitutions`. After a successful install you can delete `/config/esphome/cardputer/`.
 - Home Assistant side, if changed: copy the package and `cardputer.jinja`, then reload automations, scripts and
   template entities, or restart. Custom templates need a restart or "Reload custom Jinja2 templates".

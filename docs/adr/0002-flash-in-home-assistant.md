@@ -1,6 +1,6 @@
 # 0002 Flash and manage in Home Assistant
 
-Status: accepted
+Status: accepted, copying the folder superseded by [0011](0011-firmware-from-github.md)
 Date: 2026-12-21
 
 ## Context

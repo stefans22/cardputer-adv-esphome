@@ -22,7 +22,9 @@ their `cardputer-remote.yaml`, the Home Assistant package or labels. The first r
 ## Making a release
 
 1. Run `./scripts/check.sh --compile` and test on the device.
+   To test an unreleased branch, push it and put its name after the `@` in the device's `cardputer-remote.yaml`.
+   ESPHome caches a branch for a day; "Clean all" in the Device Builder fetches it again.
 2. Push to `main`. The workflow decides whether a release is due; check the Actions tab and the Releases page.
 
-Users update by copying `esphome/cardputer/` (and the Home Assistant files, if the release notes say so) from the
-tagged version; see [setup.md](setup.md#5-updating).
+Users update by changing the version in their `cardputer-remote.yaml` (and copying the Home Assistant files, if the
+release notes say so); see [setup.md](setup.md#5-updating).

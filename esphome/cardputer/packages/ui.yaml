@@ -11,11 +11,11 @@ globals:
     initial_value: "0"
 
 esphome:
-  # Here rather than in the main file, so copying cardputer/ is enough for C++ changes
+  # Paths are relative to this file, so they also work when ESPHome loads the package from GitHub (ADR 0011)
   includes:
-    - cardputer/include/ui_state.h
-    - cardputer/include/ui_draw.h
-    - cardputer/include/rtc_store.h
+    - ../../cardputer/include/ui_state.h
+    - ../../cardputer/include/ui_draw.h
+    - ../../cardputer/include/rtc_store.h
   on_boot:
     - priority: 800
       then:

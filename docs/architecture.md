@@ -9,8 +9,8 @@ tests/test_ui_state.cpp            host test: keyboard layout, state machine, se
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
 tests/test_ha_templates.py         renders the Jinja templates of the HA package with test data (en and de)
 tools/screenshots/                 renders README screenshots with include/ui_draw.h and the firmware fonts
-esphome/                           exactly this content goes to /config/esphome
-  cardputer-remote.yaml            main file: name and options (substitutions), includes cardputer/remote.yaml
+esphome/                           firmware configuration
+  cardputer-remote.yaml            the only file users copy: options, secrets, firmware version (ADR 0011)
   cardputer/remote.yaml            all packages and the default of every option
   secrets.yaml.example             template; secrets.yaml is git-ignored
   cardputer/packages/
@@ -31,8 +31,9 @@ homeassistant/custom_templates/cardputer.jinja   macro for entries "entity_id;na
 docs/                              documentation and ADRs
 ```
 
-All paths in the YAML files are relative to `esphome/`, so nothing collides with other devices in
-`/config/esphome`. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
+ESPHome loads `cardputer/` from GitHub at the version given in `cardputer-remote.yaml`. Paths to headers and
+components are relative to the YAML file that names them. `scripts/check.sh` builds `esphome/local.yaml`, a generated
+copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
 
 ## Firmware
 

@@ -39,7 +39,8 @@ Never flash from here. Users flash via OTA in the ESPHome Device Builder (ADR 00
   for new keys or state; extend `tests/test_ha_templates.py` when changing Jinja in `homeassistant/`.
 - **Settings:** every option is a substitution with a default in `esphome/cardputer/remote.yaml`; users override it in
   `cardputer-remote.yaml`. New firmware parts are included from `cardputer/remote.yaml`, never from
-  `cardputer-remote.yaml`, and C++ headers from `packages/ui.yaml`, so copying `cardputer/` is enough to update.
+  `cardputer-remote.yaml`, and C++ headers from `packages/ui.yaml`, because users load `cardputer/` from GitHub by
+  version (ADR 0011). No `!secret` inside `cardputer/`; paths there are relative to the YAML file.
 - **Languages:** on-device texts go through `ui::tr("English", "Deutsch")`; HA status texts through the
   `cardputer.jinja` macro. Repository content (code, comments, docs, commit messages) is English.
 - **Audio:** microphone and speaker never run at the same time, the DAC is muted while idle, I²S runs at 32 bits
