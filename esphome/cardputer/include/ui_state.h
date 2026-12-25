@@ -724,7 +724,7 @@ struct State {
           if (f) send("set", f->entity, in.ch == '0' ? 1.0f : (in.ch - '0') / 10.0f);
           return false;
         }
-        if (in.ch >= '1' && in.ch <= '9') {
+        if (view == View::Favorites && in.ch >= '1' && in.ch <= '9') {  // never switch a hidden one
           size_t i = in.ch - '1';
           if (i >= favorites.size()) return false;
           cursor = i;

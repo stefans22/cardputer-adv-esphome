@@ -143,6 +143,7 @@ int main() {
   assert(t.view == View::Music);
   t.handle(decode(k(6, 7), 0));  // Space
   assert(t.take_command(c) && c.command == "play_pause" && c.entity == "media_player.kueche");
+  assert(!t.handle(decode(k(1, 0), 0)) && !t.take_command(c));  // '2' must not switch a favorite nobody sees
   t.handle(decode(k(6, 3), 0));  // '/' = next track, not dimming
   assert(t.take_command(c) && c.command == "next");
   t.handle(decode(k(5, 6), 0));  // ';' = louder
