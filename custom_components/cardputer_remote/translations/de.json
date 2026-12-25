@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Wähle den Cardputer und die Labels. Entitäten mit diesen Labels und alle Music-Assistant-Player lassen sich am Gerät sehen und bedienen. Neue Labels kannst du hier anlegen und später Entitäten zuweisen.",
+        "data": {
+          "device_id": "Cardputer",
+          "favorites_label": "Label für Favoriten",
+          "search_label": "Label für die Suche"
+        },
+        "data_description": {
+          "device_id": "Das ESPHome-Gerät mit der Firmware „Cardputer Remote“.",
+          "favorites_label": "Die ersten 9 Entitäten nach Namen liegen auf den Tasten 1 bis 9.",
+          "search_label": "Bis zu 300 Entitäten, Favoriten sind automatisch dabei."
+        }
+      },
+      "reconfigure": {
+        "description": "Wähle andere Labels. Das Gerät bekommt die neuen Listen sofort.",
+        "data": {
+          "favorites_label": "Label für Favoriten",
+          "search_label": "Label für die Suche"
+        },
+        "data_description": {
+          "favorites_label": "Die ersten 9 Entitäten nach Namen liegen auf den Tasten 1 bis 9.",
+          "search_label": "Bis zu 300 Entitäten, Favoriten sind automatisch dabei."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dieses Gerät ist bereits eingerichtet.",
+      "reconfigure_successful": "Die Labels wurden geändert."
+    }
+  },
+  "issues": {
+    "firmware_too_old": {
+      "title": "{name}: Firmware ist zu alt",
+      "description": "Die Firmware von {name} ist zu alt für die installierte Integration „Cardputer Remote“. Trage in der ESPHome-Konfiguration des Geräts dieselbe Version wie bei der Integration ein und installiere sie. Bis dahin sendet die Integration nichts an das Gerät."
+    },
+    "firmware_too_new": {
+      "title": "{name}: Integration ist zu alt",
+      "description": "Die Firmware von {name} ist neuer als die installierte Integration „Cardputer Remote“. Aktualisiere die Integration in HACS und starte Home Assistant neu. Bis dahin sendet die Integration nichts an das Gerät."
+    },
+    "old_package": {
+      "title": "{name}: altes Package entfernen",
+      "description": "Das Package `cardputer_remote.yaml` aus Version 1.x ist noch aktiv und überschreibt die Listen auf {name}. Lösche `packages/cardputer_remote.yaml` und `custom_templates/cardputer.jinja` aus dem Konfigurationsordner und starte Home Assistant neu."
+    }
+  }
+}

@@ -71,3 +71,11 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 
 - v1.1.0 loaded as a remote package failed on the header and component paths, which were relative to the
   configuration folder. Paths relative to the YAML file work in both cases (ADR 0011).
+
+## Home Assistant integration
+
+- `after_dependencies` on `music_assistant` made Home Assistant ask for that integration's Python packages even without
+  Music Assistant. The integration looks everything up when needed and declares no dependencies.
+- ESPHome forwards events without the permission for actions, so that setup step is gone. Events get no error back:
+  a typed question now times out after 60 s, otherwise the device would wait and never sleep.
+- `text` is not allowed as a variable name of an ESPHome API action.

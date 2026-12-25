@@ -10,8 +10,8 @@ fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 g++ -std=c++17 -Wall -Wextra -Werror -I esphome/cardputer/include tests/test_ui_state.cpp -o "$tmp/t" && "$tmp/t"
 g++ -std=c++17 -Wall -Wextra -Werror -I esphome/cardputer/components/media_url_rewrite tests/test_url_rewrite.cpp -o "$tmp/u" && "$tmp/u"
-python3 tests/test_ha_templates.py
-yamllint -s -d '{extends: relaxed, rules: {line-length: {max: 160}}}' esphome/cardputer-remote.yaml esphome/cardputer homeassistant
+PYTHONDONTWRITEBYTECODE=1 ha-python tests/test_ha_integration.py
+yamllint -s -d '{extends: relaxed, rules: {line-length: {max: 160}}}' esphome/cardputer-remote.yaml esphome/cardputer
 # Same file as users have, but with the firmware from this working tree instead of GitHub
 sed 's|^  remote: github://.*|  remote: !include cardputer/remote.yaml|' esphome/cardputer-remote.yaml > esphome/local.yaml
 grep -q '^  remote: !include' esphome/local.yaml

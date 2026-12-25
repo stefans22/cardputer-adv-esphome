@@ -118,7 +118,7 @@ struct NowPlaying {
   float position = 0, duration = 0, volume = 0;  // seconds, seconds, 0..1
   uint32_t at_ms = 0;                             // millis() on receipt, to advance the progress bar
 };
-// Command for the HA script script.cardputer_command
+// Command for Home Assistant, see command_action in custom_components/cardputer_remote/entries.py
 struct Command { std::string command, entity; float value = 0; };
 
 inline std::vector<std::string> split(const std::string &s, char sep = ';') {

@@ -1,0 +1,11 @@
+{
+  "domain": "cardputer_remote",
+  "name": "Cardputer Remote",
+  "codeowners": ["@stefans22"],
+  "config_flow": true,
+  "documentation": "https://github.com/stefans22/cardputer-adv-esphome",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/stefans22/cardputer-adv-esphome/issues",
+  "version": "0.0.0"
+}

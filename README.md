@@ -20,13 +20,18 @@ The screenshots are rendered on a PC with the firmware's own drawing code and fo
 `tools/screenshots/render.py`).
 
 ```sh
-nix develop                     # ESPHome, yamllint, g++, Python with jinja2
-./scripts/check.sh              # host tests, HA template test, yamllint, esphome config
+nix develop                     # ESPHome, yamllint, g++, ha-python (Python with Home Assistant)
+./scripts/check.sh              # host tests, HA integration test, yamllint, esphome config
 ./scripts/check.sh --compile    # also build the firmware
 ```
 
 Flashing and device management happen in the ESPHome Device Builder in Home Assistant; locally the firmware is only
 built and checked.
+
+**Installation:** the Home Assistant side is an integration for [HACS](https://hacs.xyz), the firmware is built by the
+ESPHome Device Builder. See [Setup](docs/setup.md).
+
+[![Open the repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=stefans22&repository=cardputer-adv-esphome&category=integration)
 
 - [Setup](docs/setup.md): device and Home Assistant from scratch
 - [Usage](docs/usage.md): all keys

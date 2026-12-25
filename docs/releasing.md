@@ -17,7 +17,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
 | `docs:`, `refactor:`, `test:`, `ci:`, `chore:` | no release |
 
 A scope is optional, e.g. `feat(search): ...`. Breaking changes for this project are anything that makes users edit
-their `cardputer-remote.yaml`, the Home Assistant package or labels. The first release is `v1.0.0`.
+their `cardputer-remote.yaml` or set up the integration again, and a new protocol number (ADR 0012). The first release is `v1.0.0`.
 
 ## Making a release
 
@@ -26,5 +26,9 @@ their `cardputer-remote.yaml`, the Home Assistant package or labels. The first r
    ESPHome caches a branch for a day; "Clean all" in the Device Builder fetches it again.
 2. Push to `main`. The workflow decides whether a release is due; check the Actions tab and the Releases page.
 
-Users update by changing the version in their `cardputer-remote.yaml` (and copying the Home Assistant files, if the
-release notes say so); see [setup.md](setup.md#5-updating).
+HACS offers the GitHub release as an update of the integration. It shows the release version; `version` in the
+integration's `manifest.json` stays `0.0.0`, because releases commit nothing back. To test an unreleased branch in Home
+Assistant, copy `custom_components/cardputer_remote/` to `/config/custom_components/` and restart.
+
+Users update the firmware by changing the version in their `cardputer-remote.yaml`; see
+[setup.md](setup.md#5-updating).

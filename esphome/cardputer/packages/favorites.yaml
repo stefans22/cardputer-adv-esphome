@@ -1,5 +1,5 @@
 # ===== CONFIGURATION: fixed favorites fallback =====
-# Only used until Home Assistant has sent its list (favorites label, see homeassistant/custom_templates).
+# Only used until Home Assistant has sent its list (custom_components/cardputer_remote).
 # One entry "entity_id;name;icon" each (icon without "mdi:", see ICONS in include/ui_state.h), at most 9.
 globals:
   - id: favorites_fallback

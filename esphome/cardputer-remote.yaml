@@ -3,11 +3,8 @@
 substitutions:
   name: cardputer-remote
   friendly_name: Cardputer Remote
-  # All settings live here (defaults in cardputer/remote.yaml); the device reports language and labels to
-  # Home Assistant (sensor "Settings").
+  # Defaults of all settings are in cardputer/remote.yaml. Labels are chosen in the Home Assistant integration.
   language: en                  # texts on the device and status texts from HA: en or de
-  favorites_label: cardputer_favorite  # HA label for up to 9 favorites
-  search_label: cardputer       # HA label for searchable entities (favorites are included)
   backlight_timeout_s: "30"
   sleep_timeout_min: "10"       # deep sleep after this many minutes without input; "0" = never
   log_level: WARN               # DEBUG or INFO for troubleshooting; lower levels also save flash and CPU

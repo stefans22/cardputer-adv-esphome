@@ -1,6 +1,6 @@
 # 0006 Interface between device and Home Assistant
 
-Status: accepted
+Status: superseded by [0012](0012-home-assistant-integration.md)
 Date: 2026-12-21
 
 ## Context

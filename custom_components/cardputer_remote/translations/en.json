@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Choose the Cardputer and the labels. Entities with these labels, and all Music Assistant players, can be seen and controlled from the device. You can create new labels here and assign them to entities later.",
+        "data": {
+          "device_id": "Cardputer",
+          "favorites_label": "Label for favorites",
+          "search_label": "Label for the search"
+        },
+        "data_description": {
+          "device_id": "The ESPHome device with the Cardputer Remote firmware.",
+          "favorites_label": "The first 9 entities by name are on keys 1 to 9.",
+          "search_label": "Up to 300 entities; favorites are included automatically."
+        }
+      },
+      "reconfigure": {
+        "description": "Choose other labels. The device gets the new lists right away.",
+        "data": {
+          "favorites_label": "Label for favorites",
+          "search_label": "Label for the search"
+        },
+        "data_description": {
+          "favorites_label": "The first 9 entities by name are on keys 1 to 9.",
+          "search_label": "Up to 300 entities; favorites are included automatically."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This device is already set up.",
+      "reconfigure_successful": "The labels were changed."
+    }
+  },
+  "issues": {
+    "firmware_too_old": {
+      "title": "{name}: firmware is too old",
+      "description": "The firmware of {name} is too old for the installed Cardputer Remote integration. Set the same version as the integration in the device's ESPHome configuration and install it. Until then this integration sends nothing to the device."
+    },
+    "firmware_too_new": {
+      "title": "{name}: integration is too old",
+      "description": "The firmware of {name} is newer than the installed Cardputer Remote integration. Update the integration in HACS and restart Home Assistant. Until then this integration sends nothing to the device."
+    },
+    "old_package": {
+      "title": "{name}: remove the old package",
+      "description": "The package `cardputer_remote.yaml` from version 1.x is still active and overwrites the lists on {name}. Delete `packages/cardputer_remote.yaml` and `custom_templates/cardputer.jinja` from the configuration folder and restart Home Assistant."
+    }
+  }
+}

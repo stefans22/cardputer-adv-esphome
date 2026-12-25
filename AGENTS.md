@@ -6,14 +6,14 @@ need before changing anything.
 ## What this is
 
 ESPHome firmware that turns the **M5Stack Cardputer-Adv** (ESP32-S3FN8, **no PSRAM**) into a remote for Home
-Assistant and Music Assistant, plus the Home Assistant side (`homeassistant/`). Start with
+Assistant and Music Assistant, plus the Home Assistant integration (`custom_components/cardputer_remote/`). Start with
 [docs/architecture.md](docs/architecture.md); decisions are in [docs/adr/](docs/adr/).
 
 ## Commands
 
 ```sh
-nix develop                     # ESPHome, yamllint, g++, Python with jinja2/pyyaml/pillow/freetype
-./scripts/check.sh              # host tests (C++, HA templates), yamllint, esphome config
+nix develop                     # ESPHome, yamllint, g++, ha-python (Python with Home Assistant)
+./scripts/check.sh              # host tests (C++, HA integration), yamllint, esphome config
 ./scripts/check.sh --compile    # also builds the firmware; run before every commit that touches esphome/
 python3 tools/screenshots/render.py   # regenerate docs/images after UI changes (needs one --compile first)
 ```
@@ -36,13 +36,15 @@ Never flash from here. Users flash via OTA in the ESPHome Device Builder (ADR 00
 - **Framework esp-idf, drawing in C++** (`include/ui_draw.h`), no LVGL. Keep RAM low: no images, few fonts, small
   buffers, no `psram:`; check the free-heap sensor after changes that add buffers.
 - **Logic stays testable:** `include/ui_state.h` must not include ESPHome headers. Extend `tests/test_ui_state.cpp`
-  for new keys or state; extend `tests/test_ha_templates.py` when changing Jinja in `homeassistant/`.
+  for new keys or state; extend `tests/test_ha_integration.py` when changing the integration.
 - **Settings:** every option is a substitution with a default in `esphome/cardputer/remote.yaml`; users override it in
   `cardputer-remote.yaml`. New firmware parts are included from `cardputer/remote.yaml`, never from
   `cardputer-remote.yaml`, and C++ headers from `packages/ui.yaml`, because users load `cardputer/` from GitHub by
   version (ADR 0011). No `!secret` inside `cardputer/`; paths there are relative to the YAML file.
-- **Languages:** on-device texts go through `ui::tr("English", "Deutsch")`; HA status texts through the
-  `cardputer.jinja` macro. Repository content (code, comments, docs, commit messages) is English.
+- **Languages:** on-device texts go through `ui::tr("English", "Deutsch")`; HA status texts through
+  `WORDS` in `custom_components/cardputer_remote/entries.py`, dialogs through `translations/`. Repository content (code, comments, docs, commit messages) is English.
+- **Firmware and integration** are released together. Raise the protocol number in `packages/ha_bridge.yaml` and
+  `const.py` when an old version of one no longer works with a new version of the other (ADR 0012).
 - **Audio:** microphone and speaker never run at the same time, the DAC is muted while idle, I²S runs at 32 bits
   (ADR 0009). Don't enable `full_duplex` or change the bit depth without a test on the device.
 - **Public repository:** no secrets (only `secrets.yaml.example`), no personal names, hostnames, IP addresses or

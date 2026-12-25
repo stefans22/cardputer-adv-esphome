@@ -6,7 +6,7 @@ Requires Nix with flakes (`experimental-features = nix-command flakes` in `~/.co
 
 ```sh
 nix develop
-./scripts/check.sh            # host tests (C++, HA templates), yamllint, esphome config
+./scripts/check.sh            # host tests (C++, HA integration), yamllint, esphome config
 ./scripts/check.sh --compile  # also esphome compile (the first run downloads the ESP-IDF toolchain)
 ```
 
@@ -28,8 +28,6 @@ Options in `cardputer-remote.yaml` under `substitutions`:
 | Option | Meaning |
 |---|---|
 | `language` | `en` or `de`: texts on the device and status texts from Home Assistant |
-| `favorites_label` | Home Assistant label for up to 9 favorites (default `cardputer_favorite`) |
-| `search_label` | Home Assistant label for searchable entities (default `cardputer`) |
 | `backlight_timeout_s` | seconds until the display turns off |
 | `backlight_brightness` | maximum backlight in percent (default 70; lower lasts longer and saves battery) |
 | `battery_empty_v` | below this battery voltage (default 3.3) the device shows "Battery empty" and sleeps |
@@ -37,8 +35,7 @@ Options in `cardputer-remote.yaml` under `substitutions`:
 | `log_level` | `WARN` by default; `INFO` shows commands, `DEBUG` everything (for troubleshooting) |
 | `rewrite_stream_urls` | `"true"` if the device cannot reach Home Assistant's local URL (ADR 0007) |
 
-All settings live in this file. The device reports language and labels to Home Assistant through its "Settings"
-sensor, so the Home Assistant side needs no configuration of its own.
+The labels are chosen in Home Assistant (step 3).
 
 **First flash over USB**, OTA from the Device Builder afterwards. A sleeping device cannot receive updates: turn on
 the "Stay awake" switch on the device page first (or press a key right before installing).
@@ -52,23 +49,17 @@ the "Stay awake" switch on the device page first (or press a key right before in
 ## 3. Home Assistant
 
 1. **Add the device:** Settings > Devices & services > ESPHome, with the API key.
-2. **Allow actions:** in the ESPHome integration, on the entry of the device: Configure (possibly under ⋮) >
-   "Allow the device to perform Home Assistant actions". Without it no lists and no commands arrive
-   (log: "client has not subscribed to actions").
-3. **Package and templates:**
-   - `homeassistant/packages/cardputer_remote.yaml` to `/config/packages/`
-   - `homeassistant/custom_templates/cardputer.jinja` to `/config/custom_templates/`
-   - in `configuration.yaml`, unless already there:
-     ```yaml
-     homeassistant:
-       packages: !include_dir_named packages
-     ```
-   - restart Home Assistant (Developer tools > YAML > "Check configuration" helps first).
+2. **Integration:** install it through [HACS](https://hacs.xyz) (Home Assistant 2026.8 or newer):
+   - [Open the repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=stefans22&repository=cardputer-adv-esphome&category=integration),
+     or add `https://github.com/stefans22/cardputer-adv-esphome` under ⋮ > Custom repositories with the type
+     "Integration".
+   - Download it and restart Home Assistant. "Need a different version?" in the download dialog offers older releases.
+3. **Set it up:** Settings > Devices & services > Add integration > "Cardputer Remote". Choose the Cardputer and two
+   labels; new labels can be created in the dialog. "Reconfigure" on the integration changes the labels later.
 4. **Labels:** give the favorites label to up to 9 entities (sorted by name, keys `1`–`9`), and the search label to
-   everything that should be searchable (favorites are included, at most 300).
-5. **Device name:** the package expects the ESPHome name `cardputer-remote` (actions `esphome.cardputer_remote_*`,
-   sensors `sensor.cardputer_remote_*`). After renaming the device, replace `cardputer_remote` in the package.
-6. **Voice pipeline:** create a pipeline under Settings > Voice assistants (e.g. Whisper and Piper) and select it in
+   everything that should be searchable (favorites are included, at most 300). The device can only control entities with
+   one of these labels and Music Assistant players.
+5. **Voice pipeline:** create a pipeline under Settings > Voice assistants (e.g. Whisper and Piper) and select it in
    the "Assistant" field on the device page. Typed questions go to Home Assistant's default agent.
 
 ## 4. Music Assistant and the media player
@@ -84,7 +75,16 @@ the "Stay awake" switch on the device page first (or press a key right before in
 
 - Firmware: change the version after the `@` in `cardputer-remote.yaml` and install via OTA. To go back, enter the
   old version. New options have defaults in the firmware, so nothing else in the file has to change.
-- From 1.x: add the `wifi:` and `api:` blocks and the `remote:` line from the new `cardputer-remote.yaml` to yours and
-  keep your `substitutions`. After a successful install you can delete `/config/esphome/cardputer/`.
-- Home Assistant side, if changed: copy the package and `cardputer.jinja`, then reload automations, scripts and
-  template entities, or restart. Custom templates need a restart or "Reload custom Jinja2 templates".
+- Integration: HACS offers new releases as updates; restart Home Assistant afterwards. For another version choose
+  "Redownload" in HACS. If firmware and integration do not fit together, Home Assistant shows a hint under Settings >
+  Repairs.
+
+### From 1.x
+
+1. In `/config/esphome/cardputer-remote.yaml` add the `wifi:` and `api:` blocks and the `remote:` line from the new
+   file and keep your `substitutions`, without `favorites_label` and `search_label`.
+2. Delete `/config/packages/cardputer_remote.yaml` and `/config/custom_templates/cardputer.jinja`. Lists and commands
+   stop working until step 4.
+3. Install the integration through HACS, restart Home Assistant and set it up with your existing labels.
+4. Turn on "Stay awake" and install the firmware via OTA. Afterwards you can delete `/config/esphome/cardputer/` and
+   turn off "Allow the device to perform Home Assistant actions" in the ESPHome integration.

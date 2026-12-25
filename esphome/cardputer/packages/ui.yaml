@@ -136,13 +136,9 @@ tca8418:
           ESP_LOGI("ui", "Command %s %s %.0f", c.command.c_str(), c.entity.c_str(), c.value);
           id(ha_cmd).execute(c.command, c.entity, c.value);
         }
-        if (s.player_changed) {
-          s.player_changed = false;
-          id(active_player).publish_state(s.active_player());
-        }
-        if (s.active_entity_changed) {
-          s.active_entity_changed = false;
-          id(active_entity).publish_state(s.active_entity());
+        if (s.player_changed || s.active_entity_changed) {
+          s.player_changed = s.active_entity_changed = false;
+          id(ha_active).execute();
         }
         if (s.has_question) {
           s.has_question = false;

@@ -2,8 +2,6 @@
 # Defaults for all options; set your own values in cardputer-remote.yaml, they take precedence.
 substitutions:
   language: en
-  favorites_label: cardputer_favorite
-  search_label: cardputer
   backlight_timeout_s: "30"
   backlight_brightness: "70"   # percent; lower lasts longer and saves battery
   battery_empty_v: "3.3"       # sleep below this battery voltage to protect the cell
