@@ -59,7 +59,9 @@ the "Stay awake" switch on the device page first (or press a key right before in
 4. **Labels:** give the favorites label to up to 9 entities (sorted by name, keys `1`–`9`), and the search label to
    everything that should be searchable (favorites are included, at most 300). The device can only control entities with
    one of these labels and Music Assistant players.
-5. **Voice pipeline:** create a pipeline under Settings > Voice assistants (e.g. Whisper and Piper) and select it in
+5. **Typing on an Apple TV** (optional): set up Home Assistant's Apple TV integration and give one of the Apple TV's
+   entities, e.g. its media player, the search or favorites label.
+6. **Voice pipeline:** create a pipeline under Settings > Voice assistants (e.g. Whisper and Piper) and select it in
    the "Assistant" field on the device page. Typed questions go to Home Assistant's default agent.
 
 ## 4. Music Assistant and the media player
@@ -88,3 +90,14 @@ the "Stay awake" switch on the device page first (or press a key right before in
 3. Install the integration through HACS, restart Home Assistant and set it up with your existing labels.
 4. Turn on "Stay awake" and install the firmware via OTA. Afterwards you can delete `/config/esphome/cardputer/` and
    turn off "Allow the device to perform Home Assistant actions" in the ESPHome integration.
+
+## 6. Infrared (television)
+
+The Cardputer appears in Home Assistant as an infrared transmitter ("Infrared" on the device page).
+
+1. Settings > Devices & services > Add integration: choose the one for the brand, e.g. "LG Infrared", "Samsung
+   Infrared", "Sony Infrared" or "Philips Infrared", and select the Cardputer as the infrared emitter.
+2. Give the new entities the favorites or search label: the media player for volume and, if the integration has it, the
+   "Power" button to turn the television on and off. Other buttons (HDMI 1, Home ...) work the same way.
+
+Keys: see [Usage](usage.md#infrared). There is no receiver, so codes of other remotes cannot be learned.

@@ -74,6 +74,30 @@ api:
             s.voice = error ? ui::Voice::Error : ui::Voice::Idle;
             id(screen).update();
 
+    # Text field that is open on a TV, empty = none
+    - action: set_text_field
+      variables:
+        entity: string
+        name: string
+      then:
+        - lambda: |-
+            ui::state().set_text_field(entity, name);
+            id(screen).update();
+    # Typed text for that field (event cardputer_text). Only as a response, because HA stores events in its database
+    - action: take_text
+      then:
+        - api.respond:
+            data: !lambda root["text"] = ui::state().take_text();
+    # An empty error means the text has arrived
+    - action: set_text_result
+      variables:
+        error: string
+      then:
+        - script.stop: send_text
+        - lambda: |-
+            ui::state().set_text_result(error);
+            id(screen).update();
+
 interval:
   # Keep asking until HA has sent the favorites (e.g. if the integration is only set up later)
   - interval: 20s
@@ -102,6 +126,20 @@ script:
           if (s.voice != ui::Voice::Thinking) return;
           s.add_chat(false, ui::tr("Home Assistant does not answer", "Home Assistant antwortet nicht"));
           s.voice = ui::Voice::Error;
+          id(screen).update();
+  # Text for the open field: HA fetches it with take_text and reports back with set_text_result
+  - id: send_text
+    mode: restart
+    then:
+      - homeassistant.event:
+          event: esphome.cardputer_text
+          data:
+            entity: !lambda return ui::state().field_entity;
+      - delay: 15s
+      - lambda: |-
+          auto &s = ui::state();
+          s.take_text();  // forget it
+          s.set_text_result(ui::tr("Home Assistant does not answer", "Home Assistant antwortet nicht"));
           id(screen).update();
   # HA answers with all lists and the state of the active player and entity
   - id: ha_hello

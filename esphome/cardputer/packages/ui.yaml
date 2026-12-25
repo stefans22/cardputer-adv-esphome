@@ -99,6 +99,7 @@ font:
       - "\U000F167A"  # robot-outline
       - "\U000F05D6"  # alert-circle-outline
       - "\U000F0349"  # magnify
+      - "\U000F030C"  # keyboard
 
 color:
   - id: c_bar
@@ -128,8 +129,9 @@ tca8418:
         }
         auto &s = ui::state();
         ui::Input in = ui::decode(x, s.mods);
+        bool secret = s.view == ui::View::Text;  // may be a password: keep it out of the log
         bool changed = s.handle(in);
-        ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
+        if (!secret) ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
                  s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
         ui::Command c;
         if (s.take_command(c)) {
@@ -143,6 +145,10 @@ tca8418:
         if (s.has_question) {
           s.has_question = false;
           id(ask_text).execute(s.question);
+        }
+        if (s.has_text) {
+          s.has_text = false;
+          id(send_text).execute();
         }
         if (s.sleep_requested) {
           s.sleep_requested = false;
