@@ -1,8 +1,8 @@
 # Releasing
 
 Releases are created automatically by [semantic-release](https://semantic-release.gitbook.io/) in the GitHub Actions
-workflow `.github/workflows/release.yml` on every push to `main`. It reads the commit messages since the last tag,
-decides the next version, writes it to the integration's `manifest.json`, commits that to `main` and creates the tag
+workflow `.github/workflows/release.yml` on every push to `main` or `beta`. It reads the commit messages since
+the last tag, decides the next version, writes it to the integration's `manifest.json`, commits that to the branch and creates the tag
 `vX.Y.Z` and a GitHub release with generated notes. Nothing is published to npm.
 
 ## Commit messages
@@ -27,12 +27,20 @@ their `cardputer-remote.yaml` or set up the integration again, and a new protoco
 2. Push to `main`. The workflow decides whether a release is due; check the Actions tab and the Releases page.
 3. Run `git pull` afterwards: the release has added a commit to `main`.
 
-HACS offers the GitHub release as an update of the integration. Home Assistant shows the `version` from
-`manifest.json`; never change it by hand. A ZIP asset with the version filled in (`zip_release` in HACS) would avoid the
-commit, but then HACS could no longer install branches.
+The Marketplace (HACS before Home Assistant 2026.11) offers the GitHub release as an update of the integration. Home
+Assistant shows the `version` from `manifest.json`; never change it by hand. A ZIP asset with the version filled in
+(`zip_release` in `hacs.json`) would avoid the commit, but then branches could no longer be installed.
 
-To test an unreleased branch of the integration, push it, call the action `update.install` for its HACS update entity
-with the branch name as `version` and restart Home Assistant.
+## Prereleases
+
+A push to `beta` creates a prerelease like `v2.2.0-beta.1`, which only users with the "Pre-release" switch get offered.
+
+1. Merge `main` into `beta`, then the branches to test, and push `beta`. Run `git pull` afterwards.
+2. After the test run `git switch main && git pull && git merge --no-ff beta` and push. That makes the normal release
+   (`v2.2.0`). Without `--no-ff` the last commit could be the `[skip ci]` commit of the prerelease, and no release starts.
+
+A single branch can be tested without a release: push it and call the action `update.install` for the update entity of the
+integration with the branch name as `version`.
 
 Users update the firmware by changing the version in their `cardputer-remote.yaml`; see
 [setup.md](setup.md#5-updating).

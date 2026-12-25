@@ -26,7 +26,7 @@ esphome/                           firmware configuration
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
   cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
-hacs.json                          makes the repository installable through HACS
+hacs.json                          makes the repository installable through the Marketplace (formerly HACS)
 custom_components/cardputer_remote/  Home Assistant integration (ADR 0012)
   bridge.py                        events from the device, lists and states to the device
   entries.py                       entries "entity_id;name;icon;state;text;value", meaning of commands per domain

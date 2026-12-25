@@ -49,11 +49,11 @@ the "Stay awake" switch on the device page first (or press a key right before in
 ## 3. Home Assistant
 
 1. **Add the device:** Settings > Devices & services > ESPHome, with the API key.
-2. **Integration:** install it through [HACS](https://hacs.xyz) (Home Assistant 2026.8 or newer):
-   - [Open the repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=stefans22&repository=cardputer-adv-esphome&category=integration),
-     or add `https://github.com/stefans22/cardputer-adv-esphome` under ⋮ > Custom repositories with the type
-     "Integration".
-   - Download it and restart Home Assistant. "Need a different version?" in the download dialog offers older releases.
+2. **Integration:** install it from the Marketplace (Home Assistant 2026.11 or newer; before that, the same works with
+   [HACS](https://hacs.xyz) from 2026.8):
+   - Settings > Marketplace > Add from link, enter `stefans22/cardputer-adv-esphome` and install it. The Marketplace asks
+     for a connection to GitHub.
+   - Other releases: ⋮ > Install another version on the page of the repository.
 3. **Set it up:** Settings > Devices & services > Add integration > "Cardputer Remote". Choose the Cardputer and two
    labels; new labels can be created in the dialog. "Reconfigure" on the integration changes the labels later.
 4. **Labels:** give the favorites label to up to 9 entities (sorted by name, keys `1`–`9`), and the search label to
@@ -77,9 +77,11 @@ the "Stay awake" switch on the device page first (or press a key right before in
 
 - Firmware: change the version after the `@` in `cardputer-remote.yaml` and install via OTA. To go back, enter the
   old version. New options have defaults in the firmware, so nothing else in the file has to change.
-- Integration: HACS offers new releases as updates; restart Home Assistant afterwards. For another version choose
-  "Redownload" in HACS. If firmware and integration do not fit together, Home Assistant shows a hint under Settings >
-  Repairs.
+- Integration: new releases appear under Settings > Updates, for repositories added from a link after up to 48 hours;
+  restart Home Assistant afterwards. If firmware and integration do not fit together, Home Assistant shows a hint under
+  Settings > Repairs.
+- Prereleases: Settings > Devices & services > Marketplace > Cardputer Remote, enable the entity "Pre-release" and turn
+  it on. Use the same version for the firmware, e.g. `@v2.2.0-beta.1`.
 
 ### From 1.x
 
@@ -87,7 +89,7 @@ the "Stay awake" switch on the device page first (or press a key right before in
    file and keep your `substitutions`, without `favorites_label` and `search_label`.
 2. Delete `/config/packages/cardputer_remote.yaml` and `/config/custom_templates/cardputer.jinja`. Lists and commands
    stop working until step 4.
-3. Install the integration through HACS, restart Home Assistant and set it up with your existing labels.
+3. Install the integration from the Marketplace, restart Home Assistant and set it up with your existing labels.
 4. Turn on "Stay awake" and install the firmware via OTA. Afterwards you can delete `/config/esphome/cardputer/` and
    turn off "Allow the device to perform Home Assistant actions" in the ESPHome integration.
 

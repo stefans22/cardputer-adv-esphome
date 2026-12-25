@@ -30,10 +30,11 @@ nix develop                     # ESPHome, yamllint, g++, ha-python (Python with
 Flashing and device management happen in the ESPHome Device Builder in Home Assistant; locally the firmware is only
 built and checked.
 
-**Installation:** the Home Assistant side is an integration for [HACS](https://hacs.xyz), the firmware is built by the
+**Installation:** the Home Assistant side is an integration for the
+Home Assistant Marketplace (formerly HACS), the firmware is built by the
 ESPHome Device Builder. See [Setup](docs/setup.md).
 
-[![Open the repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=stefans22&repository=cardputer-adv-esphome&category=integration)
+[![Open the repository in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=stefans22&repository=cardputer-adv-esphome&category=integration)
 
 - [Setup](docs/setup.md): device and Home Assistant from scratch
 - [Usage](docs/usage.md): all keys

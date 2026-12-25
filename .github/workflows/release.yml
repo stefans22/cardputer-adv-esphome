@@ -1,9 +1,10 @@
-# Creates a tag and GitHub release from Conventional Commits on every push to main (docs/releasing.md).
+# Creates a tag and GitHub release from Conventional Commits on every push to main or beta (docs/releasing.md).
 name: Release
 on:
   push:
     branches:
       - main
+      - beta  # prereleases like v2.2.0-beta.1
 
 permissions:
   contents: read
