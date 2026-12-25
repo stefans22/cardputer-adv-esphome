@@ -1,5 +1,5 @@
 // Draws example screens with the real include/ui_draw.h against the mock display (made-up data, English UI).
-// Usage: render <favorites|search|music>
+// Usage: render <favorites|search|music|keyboard>
 #include <algorithm>
 #include <string>
 #include "ui_draw.h"
@@ -34,6 +34,10 @@ int main(int argc, char **argv) {
     s.input = "liv";
     s.caret = 3;
     s.update_search();
+  } else if (screen == "keyboard") {
+    s.keyboard = Keyboard::Passkey;
+    s.keyboard_code = 402913;
+    s.keyboard_layout = "US";
   } else if (screen == "music") {
     s.open_tab(View::Music);
   } else {

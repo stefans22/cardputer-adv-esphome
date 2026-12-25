@@ -276,9 +276,33 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
     it.printf(W - 4, 121, t.small, t.dim, TextAlign::TOP_RIGHT, tr("%u matches", "%u Treffer"), (unsigned) s.hits.size());
 }
 
+// Bluetooth keyboard. The typed text is not shown: it may be a password.
+inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
+  const int W = it.get_width();
+  auto center = [&](int y, Font *f, Color c, const char *text) { it.print(W / 2, y, f, c, TextAlign::TOP_CENTER, text); };
+  center(TOP + 2, t.normal, t.accent, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
+  switch (s.keyboard) {
+    case Keyboard::Passkey:
+      it.printf(W / 2, TOP + 24, t.big, t.text, TextAlign::TOP_CENTER, "%06u", (unsigned) s.keyboard_code);
+      center(TOP + 62, t.small, t.dim, tr("Enter this code on the other device", "Code auf dem anderen Gerät eingeben"));
+      break;
+    case Keyboard::Connected: center(TOP + 34, t.normal, t.text, tr("Connected", "Verbunden")); break;
+    case Keyboard::Failed:
+      center(TOP + 34, t.normal, t.text, tr("Bluetooth did not start", "Bluetooth startet nicht"));
+      center(122, t.small, t.dim, tr("Any key: back", "Beliebige Taste: zurück"));
+      return;
+    default:
+      center(TOP + 30, t.normal, t.text, tr("Waiting for a device ...", "Warte auf ein Gerät ..."));
+      center(TOP + 52, t.small, t.dim, tr("Connect in its Bluetooth settings", "Dort in den Bluetooth-Einstellungen verbinden"));
+  }
+  it.printf(W / 2, 106, t.small, t.dim, TextAlign::TOP_CENTER, "Layout: %s", s.keyboard_layout);
+  center(122, t.small, t.dim, tr("G0 ends · Fn+L layout", "G0 beendet · Fn+L Layout"));
+}
+
 inline void draw(Display &it, State &s, const Theme &t, const Status &st, uint32_t now_ms) {
   it.fill(Color::BLACK);
   draw_status_bar(it, s, t, st);
+  if (s.keyboard != Keyboard::Off) return draw_keyboard(it, s, t);
   switch (s.view) {
     case View::Favorites: draw_favorites(it, s, t); break;
     case View::Control: draw_control(it, s, t); break;

@@ -53,4 +53,4 @@ external_components:
   - source:
       type: local
       path: ../../cardputer/components  # relative to this file (ADR 0011)
-    components: [media_url_rewrite]
+    components: [media_url_rewrite, ble_keyboard]

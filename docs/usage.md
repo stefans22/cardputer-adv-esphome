@@ -24,6 +24,7 @@ In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. 
 | any key or G0 while asleep | wake up; Wi-Fi and Home Assistant take a few seconds, the key itself has no effect |
 | pick up or tap | display on (motion sensor) |
 | any key while the display is dark | only wakes the display (the key has no effect) |
+| Ctrl + B | Bluetooth keyboard on, G0 ends it (see [below](#bluetooth-keyboard)) |
 
 ## Deep sleep
 
@@ -104,3 +105,38 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 | `[` `]` | previous/next player, wrapping |
 | Enter | player picker (`;` `.` select, Enter accept, Esc close) |
 | Esc | back to favorites |
+
+## Bluetooth keyboard
+
+![Bluetooth keyboard](images/keyboard.png)
+
+For tablets, phones and computers without Home Assistant. **Ctrl + B** stops playback and starts Bluetooth, **G0** ends it
+and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
+
+**Pairing (once per device):** press Ctrl + B, choose "Cardputer Remote" in the Bluetooth settings of the other device and
+enter the code from the display there. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
+reconnect on their own when the keyboard is on. Only one can be connected: to change, turn off Bluetooth on the other one.
+If a device no longer connects, remove the keyboard there and pair it again.
+
+| Key | Action |
+|---|---|
+| any character | types what is printed on the key, also with Shift |
+| Alt + `a` `o` `u` `s` | ä ö ü ß, with Shift Ä Ö Ü |
+| Alt + `e` | € (German layouts) |
+| Fn + `;` `.` `,` `/` | arrow keys, with Shift to select text |
+| Fn + `` ` ``, Fn + Backspace | Esc, Delete |
+| Ctrl, Alt, Opt | Ctrl, Alt/Option, Command/Windows key, together with another key |
+| Fn + `l` | next layout |
+| Ctrl + Esc key | deep sleep, this also ends the keyboard |
+| G0 | end the keyboard |
+
+**Layout:** Bluetooth keyboards send key positions, so the layout shown on the Cardputer must match the hardware keyboard
+layout set on the other device. If special characters or y/z come out wrong, change one of them:
+
+| Layout | Set on the other device |
+|---|---|
+| Deutsch (Apple) | iPhone, iPad, Mac with German layout; the default with `language: de` |
+| Deutsch (Android, PC) | Android, Windows, Linux with German layout |
+| US | US layout; the default with `language: en`. Umlauts work on Apple devices and Android only |
+
+The typed text is neither shown nor logged. The device sleeps after the normal timeout; the keyboard is off after waking.

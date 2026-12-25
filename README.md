@@ -8,6 +8,7 @@ Music Assistant.
 - **Search:** all entities with a second label, with autocompletion; opens the control view
 - **Assist:** push-to-talk on G0 and a text input for the conversation agent, sharing one history
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
+- **Bluetooth keyboard:** `Ctrl + B` turns it into a keyboard for tablets and phones (not yet tested on the device)
 - Deep sleep after inactivity, woken by any key; emergency stop `Ctrl + Space`; display wakes on motion
 - Status LED, battery level with charging indicator (no deep sleep while charging), English and German UI
 - Runs without PSRAM

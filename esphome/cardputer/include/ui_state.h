@@ -25,6 +25,8 @@ enum class Mode : uint8_t { NAV, ABC };
 enum class View : uint8_t { Favorites, Control, Music, Search, Assist };
 // Push-to-talk phases
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
+// Bluetooth keyboard, same order as ble_keyboard::Status
+enum class Keyboard : uint8_t { Off, Waiting, Passkey, Connected, Failed };
 
 struct Input {
   Key key = Key::None;
@@ -394,6 +396,12 @@ struct State {
   bool sleep_requested = false;  // Ctrl + Esc key: deep sleep now
   bool active_entity_changed = false;  // detail view opened/closed, HA should send the state
 
+  // ---------- Bluetooth keyboard ----------
+  Keyboard keyboard = Keyboard::Off;  // covers all views while it is on
+  uint32_t keyboard_code = 0;         // to enter on the tablet or phone when pairing
+  const char *keyboard_layout = "";
+  bool keyboard_requested = false;    // Ctrl + B
+
   // ---------- Search ----------
   static constexpr size_t MAX_ENTITIES = 300;
   std::vector<Entity> entities;
@@ -587,6 +595,10 @@ struct State {
     if ((mods & CTRL) && (in.key == Key::Escape || (in.key == Key::Char && in.ch == '`'))) {
       sleep_requested = true;
       return false;
+    }
+    if ((mods & CTRL) && in.key == Key::Char && (in.ch == 'b' || in.ch == 'B')) {
+      keyboard_requested = true;
+      return false;  // drawn once Bluetooth has started
     }
     if (in.key == Key::Tab) {  // Tab always switches tabs: Favorites, Search, Assist, Music
       static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music};

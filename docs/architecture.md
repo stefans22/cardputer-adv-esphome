@@ -6,6 +6,7 @@
 flake.nix                          development environment (nix develop)
 scripts/check.sh                   local checks: host tests, HA integration test, yamllint, esphome config [--compile]
 tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
+tests/test_hid_keys.cpp            host test: key codes of the Bluetooth keyboard against models of the other side's layouts
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
 tests/test_ha_integration.py       runs the integration in a real Home Assistant core with a simulated device
 tools/screenshots/                 renders README screenshots with include/ui_draw.h and the firmware fonts
@@ -22,10 +23,13 @@ esphome/                           firmware configuration
     audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, G0, emergency stop, LED
     media_player.yaml              mixer, media player, URL rewrite
     sleep.yaml                     deep sleep: timeout, Ctrl + Esc, wake-up on keys and G0, Stay awake switch
+    bluetooth_keyboard.yaml        Bluetooth keyboard: start (Ctrl + B), end (G0), key wiring
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
+    hid_keys.h                     characters to HID key codes per layout; no ESPHome dependency (host tests)
   cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
+  cardputer/components/ble_keyboard/  Bluetooth LE keyboard with NimBLE, pairing, storage of pairings (ADR 0015)
 hacs.json                          makes the repository installable through HACS
 custom_components/cardputer_remote/  Home Assistant integration (ADR 0012)
   bridge.py                        events from the device, lists and states to the device
@@ -56,6 +60,10 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
   6 KB, the search list) in RTC memory (`include/rtc_store.h`), stops audio, turns off backlight and LED, powers down the codec and
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
+
+- **Bluetooth keyboard:** Ctrl + B stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
+  sleep and OTA updates unload both. In between, `ui.yaml` ignores keys and `bluetooth_keyboard.yaml` turns every press
+  and release into HID reports. The media player refuses to play meanwhile. Wi-Fi stays connected (ADR 0015).
 
 ## Data flow between device and Home Assistant
 
@@ -94,6 +102,9 @@ stops the speaker and then starts voice_assistant.
 | playback | 91 KB (largest block 36 KB) |
 | paused during push-to-talk | 75 KB |
 
+The Bluetooth keyboard costs 6 KB all the time (code and data in RAM, taken from the build); its use while running is not
+measured yet. It refuses to start below 90 KB of free heap, because NimBLE aborts when memory runs out.
+
 Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.
 
 ## Longevity
@@ -108,5 +119,6 @@ sleep timeout, and a 30 mV fall below the peak ends a wrong guess so it cannot d
 Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in
 RTC memory (`storage: rtc`), as does the list snapshot for deep sleep (about 6.4 KB of the 8 KB RTC slow memory).
 Flash is written only when a user changes a rarely used setting (maximum volume, stay awake, mute), batched by
-ESPHome at most once a minute. The player volume changes often and is therefore kept in RTC memory only: it survives
+ESPHome at most once a minute. Bluetooth pairings are written once when a device is paired (about 0.4 KB), never on connecting or typing, and the
+keyboard layout when it is changed. The player volume changes often and is therefore kept in RTC memory only: it survives
 deep sleep, and after a power loss it starts at 50 %.

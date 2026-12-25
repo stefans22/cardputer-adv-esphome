@@ -15,6 +15,7 @@ esphome:
   includes:
     - ../../cardputer/include/ui_state.h
     - ../../cardputer/include/ui_draw.h
+    - ../../cardputer/include/hid_keys.h
     - ../../cardputer/include/rtc_store.h
   on_boot:
     - priority: 800
@@ -126,6 +127,7 @@ tca8418:
           id(backlight).turn_on().perform();  // the wake-up key is swallowed
           return;
         }
+        if (id(ble_kbd).is_active()) return;  // the key goes to the Bluetooth device (bluetooth_keyboard.yaml)
         auto &s = ui::state();
         ui::Input in = ui::decode(x, s.mods);
         bool changed = s.handle(in);
@@ -144,6 +146,11 @@ tca8418:
           s.has_question = false;
           id(ask_text).execute(s.question);
         }
+        if (s.keyboard_requested) {
+          s.keyboard_requested = false;
+          id(keyboard_start).execute();
+        }
+        if (s.keyboard == ui::Keyboard::Failed) id(ble_kbd).stop();  // any key closes the message
         if (s.sleep_requested) {
           s.sleep_requested = false;
           id(go_to_sleep).execute();

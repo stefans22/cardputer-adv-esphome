@@ -79,3 +79,12 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - ESPHome forwards events without the permission for actions, so that setup step is gone. Events get no error back:
   a typed question now times out after 60 s, otherwise the device would wait and never sleep.
 - `text` is not allowed as a variable name of an ESPHome API action.
+
+## Bluetooth keyboard
+
+- ESPHome has no Bluetooth keyboard, and its own stack (Bluedroid) is the larger one, so `ble_keyboard` uses NimBLE.
+- By default the Bluetooth controller keeps code in RAM even while it is off; `BT_CTRL_RUN_IN_FLASH_ONLY` moves it to
+  flash.
+- NimBLE's own storage would write to flash whenever its data changes. It is off; the component stores pairings itself
+  and only if the content differs.
+- Memory while running, memory after stopping and typing on real devices are still to be measured.
