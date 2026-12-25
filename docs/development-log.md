@@ -79,3 +79,27 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - ESPHome forwards events without the permission for actions, so that setup step is gone. Events get no error back:
   a typed question now times out after 60 s, otherwise the device would wait and never sleep.
 - `text` is not allowed as a variable name of an ESPHome API action.
+- The recorder stores all events, also `call_service` with its data. Text for a TV may be a password, so it travels as
+  an action response and not in an event (ADR 0014). Typed Assist questions are still sent in an event.
+
+## Infrared
+
+- ESPHome's LED strip takes 192 RMT symbols by default, all four transmit blocks of the ESP32-S3. One LED needs 24, so
+  it now gets one block and the infrared transmitter another.
+- The state of a Home Assistant button is the time of the last press; the favorites showed it and cut off the name.
+
+## Bluetooth keyboard
+
+- ESPHome has no Bluetooth keyboard, and its own stack (Bluedroid) is the larger one, so `ble_keyboard` uses NimBLE.
+- By default the Bluetooth controller keeps code in RAM even while it is off; `BT_CTRL_RUN_IN_FLASH_ONLY` moves it to
+  flash.
+- NimBLE's own storage would write to flash whenever its data changes. It is off; the component stores pairings itself
+  and only if the content differs.
+- ESPHome 2026.12 replaced the key listeners of `tca8418` with a generated function (`KEY_PUBLISHER`), so v2.2.0-beta.2 did
+  not build there. The component supports both; the release workflow now builds with the latest ESPHome first. 2026.12
+  also moves from ESP-IDF 5.5 to 6.1.
+- First test with Android 16: pairing failed at once with 1028 (0x404, confirm value failed). The keyboard showed the code
+  and Android should have asked for it. Its `BondStateMachine` handles every keyboard as in classic Bluetooth instead: it
+  makes up a PIN and submits it. Now the phone shows the code and the Cardputer takes the input.
+- Free heap in Home Assistant while switching the keyboard on and off: 149 KB on, up to 213 KB right after turning it off,
+  then 197 KB, the same after every round.

@@ -12,7 +12,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_DEVICE_ID
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, ServiceCall, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
@@ -55,6 +55,7 @@ class Bridge:
             "active": self._on_active,
             "command": self._on_command,
             "question": self._on_question,
+            "text": self._on_text,
         }.items():
             on_unload(
                 self.hass.bus.async_listen(f"esphome.cardputer_{name}", handler, event_filter=self._from_device)
@@ -136,6 +137,31 @@ class Bridge:
             answer, error = str(err), True
         await self._send("set_answer", {"answer": answer, "error": error})
 
+    async def _on_text(self, event: Event) -> None:
+        """Text for the open text field, possibly a password.
+
+        Home Assistant stores events and the data of action calls in its database. So the event only announces the
+        text, the device returns it as the response to take_text, and the Apple TV action runs without its event.
+        """
+        error = ""
+        try:
+            if (config_entry_id := self._keyboards().get(event.data["entity"])) is None:
+                raise HomeAssistantError(f"{event.data['entity']} has none of the labels for the remote")
+            if not (action := self._esphome_action("take_text")):
+                return
+            response = await self.hass.services.async_call(
+                "esphome", action, {}, blocking=True, return_response=True, context=event.context
+            )
+            name = "set_keyboard_text"
+            if not (service := self.hass.services.async_services_for_domain("apple_tv").get(name)):
+                raise HomeAssistantError(f"apple_tv.{name} not found")
+            data = {"config_entry_id": config_entry_id, "text": response["text"]}
+            await service.job.target(ServiceCall(self.hass, "apple_tv", name, data, event.context))
+        except HomeAssistantError as err:
+            error = str(err)
+            _LOGGER.warning("Text for %s not delivered: %s", event.data["entity"], err)
+        await self._send("set_text_result", {"error": error})
+
     # ---------- Changes in Home Assistant ----------
 
     @callback
@@ -152,6 +178,8 @@ class Bridge:
             await self._send_now_playing()
         if entity_id == self.entity:
             await self._send_detail()
+        if entity_id in self._keyboards():
+            await self._send_text_field()
 
     # ---------- To the device ----------
 
@@ -166,6 +194,7 @@ class Bridge:
         searchable = self._states(self._labelled(CONF_SEARCH_LABEL) | self._labelled(CONF_FAVORITES_LABEL))
         entities = [join(s.entity_id, s.name, s.domain) for s in searchable[:MAX_ENTITIES]]
         await self._send_changed("set_entities", {"items": entities})
+        await self._send_text_field()
 
     async def _send_favorites(self) -> None:
         favorites = self._states(self._labelled(CONF_FAVORITES_LABEL))[:MAX_FAVORITES]
@@ -174,6 +203,19 @@ class Bridge:
     async def _send_detail(self) -> None:
         if state := self.hass.states.get(self.entity):
             await self._send_changed("set_detail", {"item": format_entry(state, self.language)})
+
+    async def _send_text_field(self) -> None:
+        """The text field that is open on a TV; the one opened last if there are several, empty if there is none."""
+        if not self.hass.services.has_service("esphome", self._esphome_action("set_text_field") or ""):
+            return  # firmware 2.0 does not have it and works without
+        keyboards = self._keyboards()
+        focused = [state for state in self._states(keyboards) if state.state == "on"]
+        data = {"entity": "", "name": ""}
+        if focused:
+            entity_id = max(focused, key=lambda state: state.last_changed).entity_id
+            config_entry = self.hass.config_entries.async_get_entry(keyboards[entity_id])
+            data = {"entity": entity_id, "name": config_entry.title if config_entry else entity_id}
+        await self._send_changed("set_text_field", data)
 
     async def _send_now_playing(self) -> None:
         if not (state := self.hass.states.get(self.player)):
@@ -202,23 +244,22 @@ class Bridge:
             await self._send(action, data)
 
     async def _send(self, action: str, data: dict[str, Any]) -> None:
-        if (name := self._esphome_name()) is None:
+        if (name := self._esphome_action(action)) is None:
             return
         try:
-            await self.hass.services.async_call(
-                "esphome", f"{name.replace('-', '_')}_{action}", data, blocking=True
-            )
+            await self.hass.services.async_call("esphome", name, data, blocking=True)
         except HomeAssistantError as err:
             self.online = False  # probably asleep; it says hello when it is back
             _LOGGER.debug("%s not delivered: %s", action, err)
 
     # ---------- Helpers ----------
 
-    def _esphome_name(self) -> str | None:
-        """ESPHome name of the device, looked up every time because it can be renamed."""
+    def _esphome_action(self, action: str) -> str | None:
+        """Name of a device action; the device is looked up every time because it can be renamed."""
         if device := dr.async_get(self.hass).async_get(self.entry.data[CONF_DEVICE_ID]):
             if entry := self.hass.config_entries.async_get_entry(device.config_entry_id):
-                return entry.data.get("device_name")
+                if name := entry.data.get("device_name"):
+                    return f"{name.replace('-', '_')}_{action}"
         return None
 
     def _labelled(self, conf_label: str) -> set[str]:
@@ -230,6 +271,17 @@ class Bridge:
             entry.entity_id
             for entry in er.async_get(self.hass).entities.values()
             if entry.platform == "music_assistant" and entry.domain == "media_player"
+        }
+
+    def _keyboards(self) -> dict[str, str]:
+        """Sensors for an open text field and their config entry, of every Apple TV with a labelled entity."""
+        labelled = self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL)
+        entries = [e for e in er.async_get(self.hass).entities.values() if e.platform == "apple_tv"]
+        allowed = {e.config_entry_id for e in entries if e.entity_id in labelled}
+        return {
+            e.entity_id: e.config_entry_id
+            for e in entries
+            if e.translation_key == "keyboard_focused" and e.config_entry_id in allowed
         }
 
     def _allowed(self) -> set[str]:
@@ -255,7 +307,7 @@ class Bridge:
     def _watch(self) -> None:
         if self._unwatch:
             self._unwatch()
-        watched = self._labelled(CONF_FAVORITES_LABEL) | {self.player, self.entity} - {""}
+        watched = self._labelled(CONF_FAVORITES_LABEL) | {self.player, self.entity} - {""} | set(self._keyboards())
         self._unwatch = async_track_state_change_event(self.hass, watched, self._on_state_changed)
 
     @callback

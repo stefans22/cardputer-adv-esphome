@@ -10,6 +10,7 @@ Four tabs sit on the left of the status bar as icons. **Tab** cycles through the
 | Search | magnifier | abc |
 | Assist | robot, red while listening | abc |
 | Music | note | NAV |
+| Text, only while a text field is open on an Apple TV | keyboard | abc |
 
 In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. A letter in NAV opens the search.
 **Esc** (Fn + `` ` ``) returns to the favorites, and so does Backspace on an empty input field.
@@ -24,6 +25,7 @@ In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. 
 | any key or G0 while asleep | wake up; Wi-Fi and Home Assistant take a few seconds, the key itself has no effect |
 | pick up or tap | display on (motion sensor) |
 | any key while the display is dark | only wakes the display (the key has no effect) |
+| Ctrl + B | Bluetooth keyboard on, G0 ends it (see [below](#bluetooth-keyboard)) |
 
 ## Deep sleep
 
@@ -71,6 +73,22 @@ is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 | Enter | toggle |
 | Esc, Backspace | back to favorites or to the search |
 
+## Infrared
+
+Televisions set up with an infrared integration (see [Setup](setup.md#6-infrared-television)) are normal entities. Point
+the infrared LED of the Cardputer at the television.
+
+| Entity | Key | Action |
+|---|---|---|
+| media player | `,` `/` | volume down/up, one step per press |
+| media player | `1`–`9` in the favorites, Enter in the control view | power |
+| button | `1`–`9` in the favorites, Enter in the control view | send this button |
+
+- The television reports nothing back. LG and Samsung have separate codes for on and off and Home Assistant always
+  assumes "on", so the media player only turns them off; use the "Power" button to turn them on.
+- It needs Wi-Fi and Home Assistant, and works only while the Cardputer is awake: automations cannot send through it
+  during deep sleep.
+
 ## Search
 
 | Key | Action |
@@ -104,3 +122,52 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 | `[` `]` | previous/next player, wrapping |
 | Enter | player picker (`;` `.` select, Enter accept, Esc close) |
 | Esc | back to favorites |
+
+## Text (Apple TV)
+
+![Text](images/text.png)
+
+When a text field opens on an Apple TV with one of the labels, the favorites and the music view switch to this view.
+Everywhere else only the keyboard icon appears; Tab gets you there. It closes together with the text field. If there is
+unsent text, it stays open until Esc, so that the next keys do not toggle favorites.
+
+| Key | Action |
+|---|---|
+| Enter | send the text; it replaces what is in the field on the TV |
+| Fn + `,` `/` | text cursor left/right |
+| Esc | back to favorites, the text is discarded |
+
+The text stays after sending, for corrections. At most 64 characters, without umlauts. It is visible on the display,
+but neither the device log nor Home Assistant's database gets it.
+
+## Bluetooth keyboard
+
+![Bluetooth keyboard](images/keyboard.png)
+
+For tablets, phones and computers without Home Assistant. **Ctrl + B** stops playback and starts Bluetooth, **G0** ends it
+and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
+
+**Pairing (once per device):** press Ctrl + B, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
+type the code it shows on the Cardputer and press Enter, within 30 seconds. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
+reconnect on their own when the keyboard is on. Only one can be connected: to change, turn off Bluetooth on the other one.
+If a device no longer connects, remove the keyboard there and pair it again.
+
+| Key | Action |
+|---|---|
+| any character | types what is printed on the key, also with Shift |
+| Alt + `a` `o` `u` `s` | ä ö ü ß, with Shift Ä Ö Ü (see below) |
+| Fn + `;` `.` `,` `/` | arrow keys, with Shift to select text |
+| Fn + `` ` ``, Fn + Backspace | Esc, Delete |
+| Ctrl, Alt, Opt | Ctrl, Alt/Option, Command/Windows key, together with another key |
+| Ctrl + Esc key | deep sleep, this also ends the keyboard |
+| G0 | end the keyboard |
+
+**Layout on the other device: US.** Bluetooth keyboards send key positions, so this makes every key type what is printed on
+it. If y and z are swapped, the other device uses a German layout for this keyboard:
+
+- **Android:** the settings for physical keyboards, usually under System > Languages & input. Umlauts need the "Default"
+  layout; with "English (US)" Alt + `a` types only `a`.
+- **iPhone, iPad:** Settings > General > Keyboard > Hardware Keyboard (only visible while connected): "U.S.".
+- **Windows, Linux:** US layout; umlauts do not work there.
+
+The typed text is neither shown nor logged. The device sleeps after the normal timeout; the keyboard is off after waking.

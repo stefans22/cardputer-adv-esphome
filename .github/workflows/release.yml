@@ -1,16 +1,30 @@
-# Creates a tag and GitHub release from Conventional Commits on every push to main (docs/releasing.md).
+# Creates a tag and GitHub release from Conventional Commits on every push to main or beta (docs/releasing.md).
 name: Release
 on:
   push:
     branches:
       - main
+      - beta  # prereleases like v2.2.0-beta.1
 
 permissions:
   contents: read
 
 jobs:
+  build:
+    # Users build the firmware with their own, usually newer ESPHome than the one in flake.lock
+    name: Build with the latest ESPHome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome
+      - run: ./scripts/build.sh --compile
+
   release:
     name: Release
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write       # commit the version, create the tag and the GitHub release

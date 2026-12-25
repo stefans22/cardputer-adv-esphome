@@ -2,7 +2,7 @@
 
 Run inside `nix develop` after one `./scripts/check.sh --compile` (that downloads Roboto into esphome/.esphome):
     python3 tools/screenshots/render.py
-Writes docs/images/{favorites,search,music}.png at 3x scale. Glyphs are rasterized like ESPHome does it
+Writes docs/images/{favorites,search,music,text,keyboard}.png at 3x scale. Glyphs are rasterized like ESPHome does it
 (FreeType, 4 bits per pixel, blended with the background color given to print()).
 """
 
@@ -133,7 +133,7 @@ def main():
         exe = Path(tmp) / "render"
         subprocess.run(["g++", "-std=c++17", "-O1", f"-I{tmp}", f"-I{HERE / 'mock'}",
                         f"-I{ROOT / 'esphome/cardputer/include'}", str(HERE / "render.cpp"), "-o", str(exe)], check=True)
-        for screen in ("favorites", "search", "music"):
+        for screen in ("favorites", "search", "music", "text", "keyboard"):
             ops = subprocess.run([str(exe), screen], check=True, capture_output=True, text=True).stdout
             render(fonts, ops).save(out / f"{screen}.png")
             print(f"docs/images/{screen}.png")

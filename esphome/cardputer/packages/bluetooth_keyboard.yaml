@@ -1,0 +1,72 @@
+# Bluetooth keyboard for tablets and phones without Home Assistant (ADR 0015): Ctrl + B starts it, G0 ends it.
+# Key codes in include/hid_keys.h. Bluetooth is loaded only in between, and never together with audio.
+ble_keyboard:
+  id: ble_kbd
+  on_state:
+    - lambda: |-
+        auto &s = ui::state();
+        s.keyboard = static_cast<ui::Keyboard>(id(ble_kbd).status());
+        s.keyboard_code.clear();
+        id(mp).set_blocked(id(ble_kbd).is_active());
+        id(last_activity) = millis();
+        if (!id(backlight).current_values.is_on()) id(backlight).turn_on().perform();  // e.g. for the pairing code
+        id(screen).update();
+  on_key:  # pressed and released, only while the keyboard is on
+    - lambda: |-
+        auto &s = ui::state();
+        ui::Input in = ui::decode(x, s.mods);
+        if (pressed && (s.mods & ui::CTRL) && (in.key == ui::Key::Escape || in.ch == '`')) {  // sleep, as everywhere
+          id(go_to_sleep).execute();
+          return;
+        }
+        if (s.keyboard == ui::Keyboard::Passkey) {
+          if (!pressed) return;
+          if (s.code_key(in)) id(ble_kbd).enter_passkey(atoi(s.keyboard_code.c_str()));
+          id(screen).update();
+          return;
+        }
+        auto send = [](hid::Stroke k) { id(ble_kbd).send(k.mods, k.usage); };
+        if (pressed)
+          hid::typer().press(x, s.mods, send);
+        else
+          hid::typer().release(x, send);
+
+script:
+  - id: keyboard_start
+    mode: single
+    then:
+      - lambda: |-
+          id(mp).set_blocked(true);  // on_state unblocks it
+          ui::state().voice = ui::Voice::Idle;
+      - script.execute: stop_all
+      - speaker.stop: spk_media
+      - speaker.stop: spk_announce
+      - wait_until:
+          condition:
+            and:
+              - speaker.is_stopped: spk
+              - not:
+                  microphone.is_capturing: mic
+              - lambda: return id(mp_speaker).state != media_player::MEDIA_PLAYER_STATE_PLAYING;
+          timeout: 3s
+      - lambda: |-
+          if (id(ota_active)) {
+            id(mp).set_blocked(false);
+            return;
+          }
+          hid::typer().held = 0;
+          id(ble_kbd).start(id(battery_level).has_state() ? id(battery_level).state : 100);
+
+binary_sensor:
+  - id: !extend key_ptt
+    filters:
+      # G0 ends the keyboard; the press does not reach push-to-talk
+      - lambda: |-
+          if (!x || ui::state().keyboard == ui::Keyboard::Off) return x;
+          id(ble_kbd).stop();
+          return false;
+
+ota:
+  - id: !extend ota_esphome
+    on_begin:
+      - lambda: id(ble_kbd).stop();

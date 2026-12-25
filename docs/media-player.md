@@ -9,7 +9,7 @@ over headphones or the built-in speaker. Spoken answers from push-to-talk share 
   to that format. Fine for speech, thin for music.
 - Large TCP windows are off (`network: enable_high_performance: false`). With them, a paused stream filled the
   network buffers until the heap was gone.
-- Free heap during playback is about 91 KB. Don't plan a BLE proxy on top.
+- Free heap during playback is about 91 KB.
 - Stereo is not possible, the ES8311 has a single DAC; the headphone jack carries the same mono signal.
 
 ## Network

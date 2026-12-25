@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-25
 
+HACS is built into Home Assistant as the Marketplace since 2026.11; everything below applies to both.
+
 ## Context
 The Home Assistant side was a YAML package plus a Jinja file (ADR 0006): copied by hand, enabled in
 `configuration.yaml`, tied to the device name, with labels compiled into the firmware. The device also needed permission

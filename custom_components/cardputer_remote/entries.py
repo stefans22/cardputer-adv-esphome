@@ -25,7 +25,7 @@ def entry(state: State, language: str) -> str:
     """Entry "entity_id;name;icon;state;text;value" for the favorites and the control view."""
     attr = state.attributes
     text = WORDS.get(language, WORDS["en"]).get(state.state, state.state)
-    level: float = 0
+    level: float | None = 0  # None: unknown, the device shows the text instead of a percentage
     match state.domain:
         case "light":
             level = round((attr.get("brightness") or 0) / 2.55)
@@ -38,17 +38,20 @@ def entry(state: State, language: str) -> str:
                 if language == "de":
                     text = text.replace(".", ",")
         case "media_player":
-            level = round((attr.get("volume_level") or 0) * 100)
+            volume = attr.get("volume_level")
+            level = None if volume is None else round(volume * 100)
         case "cover":
             if (position := attr.get("current_position")) is not None:
                 level = position
                 text = f"{position} %"
         case "fan":
             level = attr.get("percentage") or 0
+        case "button" | "input_button" | "scene" if state.state != "unavailable":
+            text = ""  # the state is only the time of the last press
         case "sensor":
             text = f"{state.state} {attr.get('unit_of_measurement') or ''}".strip()
     icon = (attr.get("icon") or "").removeprefix("mdi:")
-    return join(state.entity_id, state.name, icon, state.state, text, f"{level:g}")
+    return join(state.entity_id, state.name, icon, state.state, text, "" if level is None else f"{level:g}")
 
 
 def command_action(command: str, value: float, state: State) -> tuple[str, str, dict[str, Any]] | None:
@@ -59,7 +62,9 @@ def command_action(command: str, value: float, state: State) -> tuple[str, str, 
             case "lock":
                 return domain, "lock" if state.state == "unlocked" else "unlock", {}
             case "media_player":
-                return domain, "media_play_pause", {}
+                # A TV controlled by infrared reports nothing back: power is more useful than play there
+                one_way = attr.get("assumed_state") and attr.get("volume_level") is None
+                return domain, "toggle" if one_way else "media_play_pause", {}
             case "scene" | "script":
                 return domain, "turn_on", {}
             case "button" | "input_button":
@@ -76,7 +81,9 @@ def command_action(command: str, value: float, state: State) -> tuple[str, str, 
             case "climate":
                 return domain, "set_temperature", {"temperature": (attr.get("temperature") or 20) + 0.5 * direction}
             case "media_player":
-                volume = (attr.get("volume_level") or 0) + (0.01 if fine else 0.05) * direction
+                if attr.get("volume_level") is None:
+                    return domain, "volume_up" if direction > 0 else "volume_down", {}
+                volume = attr["volume_level"] + (0.01 if fine else 0.05) * direction
                 return domain, "volume_set", {"volume_level": round(min(1, max(0, volume)), 2)}
             case "cover":
                 position = (attr.get("current_position") or 0) + (1 if fine else 10) * direction

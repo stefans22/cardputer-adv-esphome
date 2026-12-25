@@ -18,3 +18,4 @@ packages:
   audio: !include packages/audio.yaml
   media_player: !include packages/media_player.yaml
   sleep: !include packages/sleep.yaml
+  bluetooth_keyboard: !include packages/bluetooth_keyboard.yaml

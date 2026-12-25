@@ -5,7 +5,9 @@
 ```
 flake.nix                          development environment (nix develop)
 scripts/check.sh                   local checks: host tests, HA integration test, yamllint, esphome config [--compile]
+scripts/build.sh                   esphome config [--compile] with any ESPHome version, used by check.sh and before releases
 tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
+tests/test_hid_keys.cpp            host test: key codes of the Bluetooth keyboard against a model of a US layout
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
 tests/test_ha_integration.py       runs the integration in a real Home Assistant core with a simulated device
 tools/screenshots/                 renders README screenshots with include/ui_draw.h and the firmware fonts
@@ -15,18 +17,21 @@ esphome/                           firmware configuration
   secrets.yaml.example             template; secrets.yaml is git-ignored
   cardputer/packages/
     base.yaml                      board (esp-idf, 8 MB, no PSRAM), Wi-Fi, API, OTA, heap sensors, time
-    hw_cardputer_adv.yaml          SPI, I²C, display, TCA8418, BMI270, backlight, RGB LED, battery
+    hw_cardputer_adv.yaml          SPI, I²C, display, TCA8418, BMI270, backlight, RGB LED, infrared LED, battery
     ui.yaml                        C++ includes, fonts, icons, colors, key wiring, timeouts, display lambda
     ha_bridge.yaml                 API actions from HA, events to HA (commands, questions)
     favorites.yaml                 fixed favorites fallback (empty)
     audio.yaml                     I²S, ES8311, microphone, speaker, voice_assistant, G0, emergency stop, LED
     media_player.yaml              mixer, media player, URL rewrite
     sleep.yaml                     deep sleep: timeout, Ctrl + Esc, wake-up on keys and G0, Stay awake switch
+    bluetooth_keyboard.yaml        Bluetooth keyboard: start (Ctrl + B), end (G0), key wiring
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
+    hid_keys.h                     keys to HID key codes (US layout); no ESPHome dependency (host tests)
   cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
-hacs.json                          makes the repository installable through HACS
+  cardputer/components/ble_keyboard/  Bluetooth LE keyboard with NimBLE, pairing, storage of pairings (ADR 0015)
+hacs.json                          makes the repository installable through the Marketplace (formerly HACS)
 custom_components/cardputer_remote/  Home Assistant integration (ADR 0012)
   bridge.py                        events from the device, lists and states to the device
   entries.py                       entries "entity_id;name;icon;state;text;value", meaning of commands per domain
@@ -36,14 +41,14 @@ docs/                              documentation and ADRs
 ```
 
 ESPHome loads `cardputer/` from GitHub at the version given in `cardputer-remote.yaml`. Paths to headers and
-components are relative to the YAML file that names them. `scripts/check.sh` builds `esphome/local.yaml`, a generated
+components are relative to the YAML file that names them. `scripts/build.sh` builds `esphome/local.yaml`, a generated
 copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
 
 ## Firmware
 
 - **Input:** `tca8418.on_key` delivers the key number, `ui::decode` turns it into a character or special key
   (modifiers arrive as binary sensors). `ui::State::handle` updates the state and leaves outputs
-  (`take_command`, `has_question`, `player_changed`, `active_entity_changed`, `stop_audio`) that the lambda in
+  (`take_command`, `has_question`, `has_text`, `player_changed`, `active_entity_changed`, `stop_audio`) that the lambda in
   `ui.yaml` collects and hands to scripts.
 - **Display:** `update_interval: never`; redrawn after keys, after data from HA, every 30 s (clock) and every second
   in the music view during playback. The lambda gathers fonts, colors and status values and calls `ui::draw`.
@@ -57,6 +62,10 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
   6 KB, the search list) in RTC memory (`include/rtc_store.h`), stops audio, turns off backlight and LED, powers down the codec and
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
+
+- **Bluetooth keyboard:** Ctrl + B stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
+  sleep and OTA updates unload both. In between, `ui.yaml` ignores keys and `bluetooth_keyboard.yaml` turns every press
+  and release into HID reports. The media player refuses to play meanwhile. Wi-Fi stays connected (ADR 0015).
 
 ## Data flow between device and Home Assistant
 
@@ -73,6 +82,11 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 | device → HA | event `esphome.cardputer_command` | toggle, step, nudge, set, play_pause, next, previous |
 | device → HA | event `esphome.cardputer_question` | typed question for `conversation.process` |
 | HA → device | action `set_answer` | answer or error; without one the device gives up after 60 s |
+| HA → device | infrared entity | raw timings from a brand integration, sent by the infrared LED (ADR 0013) |
+| HA → device | action `set_text_field` | text field open on a TV (entity and name, empty = none) |
+| device → HA | event `esphome.cardputer_text` | text for that field is ready; the event does not contain it (ADR 0014) |
+| HA → device | action `take_text` | returns the text as its response |
+| HA → device | action `set_text_result` | empty or an error; without it the device gives up after 15 s |
 | both | voice_assistant | push-to-talk; audio and answer stream over the API |
 | HA/MA → device | media player | stream URL, optionally rewritten to `http://<HA IP>:<port>` |
 
@@ -94,6 +108,11 @@ stops the speaker and then starts voice_assistant.
 | spoken answer | 189 KB |
 | playback | 91 KB (largest block 36 KB) |
 | paused during push-to-talk | 75 KB |
+| Bluetooth keyboard on | 149 KB |
+| Bluetooth keyboard turned off again | 197 KB |
+
+The Bluetooth keyboard costs 6 KB all the time (code and data in RAM, taken from the build) and
+about 50 to 65 KB more while it is on, which it gives back. It refuses to start below 90 KB of free heap, because NimBLE aborts when memory runs out.
 
 Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.
 
@@ -109,5 +128,5 @@ sleep timeout, and a 30 mV fall below the peak ends a wrong guess so it cannot d
 Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in
 RTC memory (`storage: rtc`), as does the list snapshot for deep sleep (about 6.4 KB of the 8 KB RTC slow memory).
 Flash is written only when a user changes a rarely used setting (maximum volume, stay awake, mute), batched by
-ESPHome at most once a minute. The player volume changes often and is therefore kept in RTC memory only: it survives
+ESPHome at most once a minute. Bluetooth pairings are written once when a device is paired (about 0.4 KB), never on connecting or typing. The player volume changes often and is therefore kept in RTC memory only: it survives
 deep sleep, and after a power loss it starts at 50 %.

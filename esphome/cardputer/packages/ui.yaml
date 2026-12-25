@@ -15,6 +15,7 @@ esphome:
   includes:
     - ../../cardputer/include/ui_state.h
     - ../../cardputer/include/ui_draw.h
+    - ../../cardputer/include/hid_keys.h
     - ../../cardputer/include/rtc_store.h
   on_boot:
     - priority: 800
@@ -99,6 +100,7 @@ font:
       - "\U000F167A"  # robot-outline
       - "\U000F05D6"  # alert-circle-outline
       - "\U000F0349"  # magnify
+      - "\U000F030C"  # keyboard
 
 color:
   - id: c_bar
@@ -126,11 +128,19 @@ tca8418:
           id(backlight).turn_on().perform();  // the wake-up key is swallowed
           return;
         }
+        if (id(ble_kbd).is_active()) return;  // the key goes to the Bluetooth device (bluetooth_keyboard.yaml)
         auto &s = ui::state();
+        if (s.keyboard == ui::Keyboard::Failed) {  // any key closes the message and does nothing else
+          id(ble_kbd).stop();
+          return;
+        }
         ui::Input in = ui::decode(x, s.mods);
+        bool secret = s.view == ui::View::Text;  // may be a password: keep it out of the log
         bool changed = s.handle(in);
-        ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
-                 s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+        if (!secret) {
+          ESP_LOGD("ui", "Key %u: %s -> %s/%s", x, ui::describe(in).c_str(),
+                   s.mode == ui::Mode::NAV ? "NAV" : "abc", ui::view_name(s.view));
+        }
         ui::Command c;
         if (s.take_command(c)) {
           ESP_LOGI("ui", "Command %s %s %.0f", c.command.c_str(), c.entity.c_str(), c.value);
@@ -143,6 +153,14 @@ tca8418:
         if (s.has_question) {
           s.has_question = false;
           id(ask_text).execute(s.question);
+        }
+        if (s.has_text) {
+          s.has_text = false;
+          id(send_text).execute();
+        }
+        if (s.keyboard_requested) {
+          s.keyboard_requested = false;
+          id(keyboard_start).execute();
         }
         if (s.sleep_requested) {
           s.sleep_requested = false;

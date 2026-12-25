@@ -114,6 +114,7 @@ script:
           level: WARN
           format: "Going to deep sleep"
       - script.execute: stop_all
+      - lambda: id(ble_kbd).stop();
       - lambda: |-
           // keep the lists for waking up, in RTC memory only (no flash writes)
           auto &s = ui::state();

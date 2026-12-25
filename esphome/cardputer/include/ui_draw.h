@@ -92,13 +92,13 @@ inline void input_line(Display &it, const Theme &t, Font *f, int x, int y, int h
   it.vertical_line(cx, y, h, t.accent);
 }
 
-// Tabs on the left (Favorites, Search, Assist, Music); mode, Wi-Fi, battery, time on the right
+// Tabs on the left (Favorites, Search, Assist, Music, and Text while a text field is open); mode, Wi-Fi, battery, time on the right
 inline void draw_status_bar(Display &it, const State &s, const Theme &t, const Status &st) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
-  static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A};
+  static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A, 0xF030C};
   int active = s.detail_active ? 1 : State::tab_index(s.view);  // opened from the search: Search tab
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < (s.field_entity.empty() && s.view != View::Text ? 4 : 5); i++) {
     int tx = 2 + i * 18;
     bool listening = i == 2 && s.voice == Voice::Listening;  // the Assist tab turns red while listening
     Color bg = listening ? Color(0xE04040) : (i == active ? t.accent : t.bar);
@@ -166,7 +166,7 @@ inline void draw_control(Display &it, const State &s, const Theme &t) {
   if (d == "climate") {
     it.printf(W / 2, TOP + 26, t.big, t.text, TextAlign::TOP_CENTER, "%.1f °C", f->level);
     it.printf(W / 2, TOP + 62, t.small, t.dim, TextAlign::TOP_CENTER, tr("Target · now %s", "Soll · Ist %s"), f->text.c_str());
-  } else if (d == "light" || d == "cover" || d == "media_player" || d == "fan") {  // value in percent
+  } else if (f->level >= 0 && (d == "light" || d == "cover" || d == "media_player" || d == "fan")) {  // value in percent
     it.printf(W / 2, TOP + 24, t.big, on ? t.text : t.dim, TextAlign::TOP_CENTER, "%.0f %%", f->level);
     bar(it, t, 20, TOP + 62, W - 40, 6, f->level / 100.0f);
   } else {
@@ -276,15 +276,63 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
     it.printf(W - 4, 121, t.small, t.dim, TextAlign::TOP_RIGHT, tr("%u matches", "%u Treffer"), (unsigned) s.hits.size());
 }
 
+// Text for a field that is open on a TV
+inline void draw_text(Display &it, const State &s, const Theme &t) {
+  const int W = it.get_width();
+  bool open = !s.field_entity.empty();
+  it.print(4, TOP + 2, t.icons, open ? t.accent : t.dim, utf8(0xF0502).c_str());
+  it.print(24, TOP, t.normal, open ? t.text : t.dim,
+           fit(it, t.normal, open ? s.field_name : tr("Text field closed", "Textfeld geschlossen"), W - 28).c_str());
+  // long text moves to the left so that the cursor stays visible
+  int over = text_width(it, t.normal, s.input.substr(0, s.caret)) - (W - 16);
+  input_line(it, t, t.normal, 8 - (over > 0 ? over : 0), TOP + 33, 16, s);
+  it.horizontal_line(4, TOP + 54, W - 8, t.accent);
+  std::string status;
+  switch (s.text_status) {
+    case State::TextStatus::None: break;
+    case State::TextStatus::Sending: status = tr("Sending ...", "Senden ..."); break;
+    case State::TextStatus::Sent: status = tr("Sent", "Gesendet"); break;
+    case State::TextStatus::Failed: status = tr("Error: ", "Fehler: ") + s.text_error; break;
+  }
+  auto lines = wrap(it, t.small, status, W - 8);
+  for (size_t i = 0; i < lines.size() && i < 2; i++) it.print(4, TOP + 60 + 14 * i, t.small, t.text, lines[i].c_str());
+  it.print(W / 2, 122, t.small, t.dim, TextAlign::TOP_CENTER,
+           open ? tr("Enter replaces the text on the TV", "Enter ersetzt den Text am TV") : tr("Esc: back", "Esc: zurück"));
+}
+
+// Bluetooth keyboard. The typed text is not shown: it may be a password.
+inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
+  const int W = it.get_width();
+  auto center = [&](int y, Font *f, Color c, const char *text) { it.print(W / 2, y, f, c, TextAlign::TOP_CENTER, text); };
+  center(TOP + 2, t.normal, t.accent, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
+  switch (s.keyboard) {
+    case Keyboard::Passkey:
+      center(TOP + 24, t.big, t.text, (s.keyboard_code + std::string(6 - s.keyboard_code.size(), '-')).c_str());
+      center(TOP + 62, t.small, t.dim, tr("Type the code from the other device + Enter", "Code vom anderen Gerät tippen + Enter"));
+      break;
+    case Keyboard::Connected: center(TOP + 34, t.normal, t.text, tr("Connected", "Verbunden")); break;
+    case Keyboard::Failed:
+      center(TOP + 34, t.normal, t.text, tr("Bluetooth did not start", "Bluetooth startet nicht"));
+      center(122, t.small, t.dim, tr("Any key: back", "Beliebige Taste: zurück"));
+      return;
+    default:
+      center(TOP + 30, t.normal, t.text, tr("Waiting for a device ...", "Warte auf ein Gerät ..."));
+      center(TOP + 52, t.small, t.dim, tr("Connect in its Bluetooth settings", "Dort in den Bluetooth-Einstellungen verbinden"));
+  }
+  center(122, t.small, t.dim, tr("G0 ends the keyboard", "G0 beendet die Tastatur"));
+}
+
 inline void draw(Display &it, State &s, const Theme &t, const Status &st, uint32_t now_ms) {
   it.fill(Color::BLACK);
   draw_status_bar(it, s, t, st);
+  if (s.keyboard != Keyboard::Off) return draw_keyboard(it, s, t);
   switch (s.view) {
     case View::Favorites: draw_favorites(it, s, t); break;
     case View::Control: draw_control(it, s, t); break;
     case View::Music: draw_music(it, s, t, now_ms); break;
     case View::Assist: draw_assist(it, s, t); break;
     case View::Search: draw_search(it, s, t); break;
+    case View::Text: draw_text(it, s, t); break;
   }
 }
 

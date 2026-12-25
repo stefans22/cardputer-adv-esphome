@@ -38,7 +38,7 @@
     },
     "firmware_too_new": {
       "title": "{name}: integration is too old",
-      "description": "The firmware of {name} is newer than the installed Cardputer Remote integration. Update the integration in HACS and restart Home Assistant. Until then this integration sends nothing to the device."
+      "description": "The firmware of {name} is newer than the installed Cardputer Remote integration. Update the integration in the Marketplace and restart Home Assistant. Until then this integration sends nothing to the device."
     },
     "old_package": {
       "title": "{name}: remove the old package",
