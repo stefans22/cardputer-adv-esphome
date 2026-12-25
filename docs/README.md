@@ -36,5 +36,6 @@
 - [0011 Load the firmware from GitHub](adr/0011-firmware-from-github.md)
 - [0012 Home Assistant integration via HACS](adr/0012-home-assistant-integration.md)
 - [0013 Infrared through Home Assistant](adr/0013-infrared-through-home-assistant.md)
+- [0014 Text fields on TVs](adr/0014-text-fields-on-tvs.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

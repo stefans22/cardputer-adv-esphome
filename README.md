@@ -7,6 +7,7 @@ Music Assistant.
   brightness, temperature, volume or position
 - **Search:** all entities with a second label, with autocompletion; opens the control view
 - **Assist:** push-to-talk on G0 and a text input for the conversation agent, sharing one history
+- **Text:** type into text fields on an Apple TV
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
 - **Infrared:** transmitter for Home Assistant's infrared integrations, e.g. to control a television
 - Deep sleep after inactivity, woken by any key; emergency stop `Ctrl + Space`; display wakes on motion

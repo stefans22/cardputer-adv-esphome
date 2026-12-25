@@ -10,6 +10,7 @@ Four tabs sit on the left of the status bar as icons. **Tab** cycles through the
 | Search | magnifier | abc |
 | Assist | robot, red while listening | abc |
 | Music | note | NAV |
+| Text, only while a text field is open on an Apple TV | keyboard | abc |
 
 In **NAV**, `;` `.` `,` `/` act as up/down/left/right; in **abc** they need Fn. A letter in NAV opens the search.
 **Esc** (Fn + `` ` ``) returns to the favorites, and so does Backspace on an empty input field.
@@ -120,3 +121,20 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 | `[` `]` | previous/next player, wrapping |
 | Enter | player picker (`;` `.` select, Enter accept, Esc close) |
 | Esc | back to favorites |
+
+## Text (Apple TV)
+
+![Text](images/text.png)
+
+When a text field opens on an Apple TV with one of the labels, the favorites and the music view switch to this view.
+Everywhere else only the keyboard icon appears; Tab gets you there. It closes together with the text field. If there is
+unsent text, it stays open until Esc, so that the next keys do not toggle favorites.
+
+| Key | Action |
+|---|---|
+| Enter | send the text; it replaces what is in the field on the TV |
+| Fn + `,` `/` | text cursor left/right |
+| Esc | back to favorites, the text is discarded |
+
+The text stays after sending, for corrections. At most 64 characters, without umlauts. It is visible on the display,
+but neither the device log nor Home Assistant's database gets it.

@@ -15,6 +15,7 @@ from types import MappingProxyType
 
 from homeassistant import bootstrap, loader
 from homeassistant.config_entries import ConfigEntries, ConfigEntry, ConfigEntryState
+from homeassistant.const import MATCH_ALL
 from homeassistant.core import CoreState, HomeAssistant, State, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir, label_registry as lr
@@ -90,8 +91,15 @@ class Device:
 
     def __init__(self, hass):
         self.hass, self.calls, self.asleep = hass, [], False
-        for action in ("hello", "set_favorites", "set_players", "set_entities", "set_detail", "set_now_playing", "set_answer"):
+        for action in ("hello", "set_favorites", "set_players", "set_entities", "set_detail", "set_now_playing", "set_answer",
+                       "set_text_field", "set_text_result"):
             hass.services.async_register("esphome", PREFIX + action, self.call)
+
+        hass.services.async_register("esphome", PREFIX + "take_text", self.take_text,
+                                     supports_response=SupportsResponse.OPTIONAL)
+
+    async def take_text(self, call):
+        return {"text": self.typed}
 
     async def call(self, call):
         if self.asleep:
@@ -185,9 +193,11 @@ async def check_bridge(config_dir):
     device.fire("hello", **hello)
     calls = await device.taken()
     assert not issues.issues.get((DOMAIN, f"firmware_{entry.entry_id}"))
-    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_entities", "set_now_playing"], calls
+    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_entities", "set_text_field",
+                                          "set_now_playing"], calls
     sent = dict(calls)
     assert len(sent["set_favorites"]["items"]) == 9 and sent["set_favorites"]["items"][0] == "light.l0;Light 0;;on;80 %;80"
+    assert sent["set_text_field"] == {"entity": "", "name": ""}
     assert sent["set_players"]["items"] == ["media_player.kitchen;Kitchen"]
     assert len(sent["set_entities"]["items"]) == 11 and sent["set_entities"]["items"][0] == "switch.coffee;coffee;switch"
     assert sent["set_now_playing"]["title"] == "Song" and 15 <= sent["set_now_playing"]["position"] < 17
@@ -229,6 +239,53 @@ async def check_bridge(config_dir):
     calls = await device.taken(1.2)
     assert [name for name, _ in calls] == ["set_entities"] and len(calls[0][1]["items"]) == 12, calls
 
+    # text field on an Apple TV: only with a label, and the text never shows up in an event (the recorder stores them)
+    apple_tv = ConfigEntry(
+        domain="apple_tv", data={}, title="Living room TV", version=1, minor_version=1, source="user", unique_id="tv",
+        options={}, discovery_keys=MappingProxyType({}), subentries_data=(), state=ConfigEntryState.LOADED,
+    )
+    hass.config_entries._entries[apple_tv.entry_id] = apple_tv
+    keyboard = entities.async_get_or_create(
+        "binary_sensor", "apple_tv", "tv", suggested_object_id="tv_keyboard", config_entry=apple_tv,
+        translation_key="keyboard_focused",
+    ).entity_id
+    tv = entities.async_get_or_create("media_player", "apple_tv", "tv", suggested_object_id="tv", config_entry=apple_tv)
+    texts, events = [], []
+
+    async def set_keyboard_text(call):
+        if call.data["text"] == "fail":
+            raise HomeAssistantError("not focused")
+        texts.append(dict(call.data))
+
+    hass.services.async_register("apple_tv", "set_keyboard_text", set_keyboard_text)
+    stop_listening = hass.bus.async_listen(MATCH_ALL, lambda event: events.append(repr(event.data)))
+    hass.states.async_set(keyboard, "on")
+    assert await device.taken(0.3) == []
+    device.typed = "s3cret"
+    device.fire("text", entity=keyboard)
+    calls = await device.taken()
+    assert [name for name, _ in calls] == ["set_text_result"] and calls[0][1]["error"] and texts == [], calls
+    entities.async_update_entity(tv.entity_id, labels={search})
+    assert ("set_text_field", {"entity": keyboard, "name": "Living room TV"}) in await device.taken(1.2)
+    device.fire("text", entity=keyboard)
+    assert await device.taken() == [("set_text_result", {"error": ""})]
+    assert texts == [{"config_entry_id": apple_tv.entry_id, "text": "s3cret"}], texts
+    device.typed = "fail"
+    device.fire("text", entity=keyboard)
+    assert await device.taken() == [("set_text_result", {"error": "not focused"})]
+    assert events and not any("s3cret" in event for event in events)
+    stop_listening()
+    hass.states.async_set(keyboard, "off")
+    assert await device.taken() == [("set_text_field", {"entity": "", "name": ""})]
+
+    # firmware without text fields keeps working
+    hass.services.async_remove("esphome", PREFIX + "set_text_field")
+    hass.states.async_set(keyboard, "on")
+    assert await device.taken() == []
+    hass.services.async_register("esphome", PREFIX + "set_text_field", device.call)
+    hass.states.async_set(keyboard, "off")
+    await device.taken()
+
     # asleep: no errors; after waking everything is sent again
     device.asleep = True
     hass.states.async_set("light.l0", "on", {"friendly_name": "Light 0"})
@@ -237,7 +294,7 @@ async def check_bridge(config_dir):
     hass.states.async_set("light.l0", "off", {"friendly_name": "Light 0"})
     assert await device.taken(0.3) == []
     device.fire("hello", **hello)
-    assert len(await device.taken()) == 4
+    assert len(await device.taken()) == 5
 
     # 1.x package still active
     hass.services.async_register("script", "cardputer_command", record)

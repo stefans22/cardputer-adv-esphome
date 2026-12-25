@@ -401,6 +401,66 @@ int main() {
   z.handle(decode(k(0, 0), CTRL | FN));
   assert(z.sleep_requested);
 
+  // text field on a TV
+  {
+    auto type = [](State &s, const char *t) { for (; *t; t++) s.handle({Key::Char, *t}); };
+    State t;
+    t.set_favorites({"light.a;A", "light.b;B"});
+    t.set_text_field("binary_sensor.tv", "TV");
+    assert(t.view == View::Text && t.mode == Mode::ABC);
+    type(t, "ab1");
+    assert(t.input == "ab1" && t.text_unsent && !t.has_command && !t.has_text);
+    t.handle({Key::Enter});
+    assert(t.has_text && t.text_status == State::TextStatus::Sending && t.input == "ab1");
+    assert(t.take_text() == "ab1" && t.take_text().empty());
+    t.set_text_result("");
+    assert(t.text_status == State::TextStatus::Sent && !t.text_unsent);
+    t.set_text_field("", "");  // closed after sending: back to the favorites, text forgotten
+    assert(t.view == View::Favorites && t.input.empty());
+
+    t.set_text_field("binary_sensor.tv", "TV");
+    type(t, "12");
+    t.set_text_field("", "");  // closed while typing: the next digits must not toggle favorites
+    type(t, "1");
+    assert(t.view == View::Text && t.input == "121" && !t.has_command);
+    t.has_text = false;
+    assert(!t.handle({Key::Enter}) && !t.has_text);
+    t.handle({Key::Escape});
+    assert(t.view == View::Favorites);
+
+    t.set_text_field("binary_sensor.tv", "TV");
+    type(t, "x");
+    t.handle({Key::Enter});
+    t.set_text_result("no");
+    assert(t.text_status == State::TextStatus::Failed && t.text_unsent);
+    t.handle({Key::Tab});
+    assert(t.view == View::Favorites && t.input.empty());
+    t.set_text_field("binary_sensor.tv", "TV");  // sent again after a reconnect: does not open once more
+    assert(t.view == View::Favorites);
+
+    // never interrupts typing, talking or the control view; reachable with Tab
+    State u;
+    u.open_tab(View::Search);
+    type(u, "li");
+    u.set_text_field("binary_sensor.tv", "TV");
+    assert(u.view == View::Search && u.input == "li");
+    u.handle({Key::Tab});
+    u.handle({Key::Tab});
+    u.handle({Key::Tab});
+    assert(u.view == View::Text);
+    State v;
+    v.set_favorites({"light.a;A"});
+    v.handle({Key::Enter});
+    v.set_text_field("binary_sensor.tv", "TV");
+    assert(v.view == View::Control);
+    State w;
+    w.ptt_start();
+    w.set_text_field("binary_sensor.tv", "TV");
+    assert(w.view == View::Assist);
+    for (int i = 0; i < 4; i++) w.handle({Key::Tab});
+    assert(w.view == View::Search);
+  }
+
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");
   assert(domain_label("cover") == "Cover" && domain_label("weather") == "weather");

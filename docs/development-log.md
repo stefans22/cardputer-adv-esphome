@@ -79,6 +79,8 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - ESPHome forwards events without the permission for actions, so that setup step is gone. Events get no error back:
   a typed question now times out after 60 s, otherwise the device would wait and never sleep.
 - `text` is not allowed as a variable name of an ESPHome API action.
+- The recorder stores all events, also `call_service` with its data. Text for a TV may be a password, so it travels as
+  an action response and not in an event (ADR 0014). Typed Assist questions are still sent in an event.
 
 ## Infrared
 
