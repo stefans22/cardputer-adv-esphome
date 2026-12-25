@@ -7,6 +7,7 @@
 #include "esphome/components/tca8418/tca8418.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
 #include "esphome/core/preferences.h"
 
 struct ble_gap_event;
@@ -34,7 +35,12 @@ struct __attribute__((packed)) Bonds {
   StoredSubscription subscriptions[MAX_SUBSCRIPTIONS];
 };
 
-class BleKeyboard : public Component, public tca8418::TCA8418Listener {
+class BleKeyboard : public Component
+#ifdef USE_BLE_KEYBOARD_LISTENER  // ESPHome before 2026.12
+    ,
+                    public tca8418::TCA8418Listener
+#endif
+{
  public:
   void setup() override;
   void loop() override;
@@ -50,12 +56,14 @@ class BleKeyboard : public Component, public tca8418::TCA8418Listener {
   // One key with its HID modifiers, 0/0 = all keys released
   void send(uint8_t mods, uint8_t usage);
 
-  void key_pressed(uint8_t key) override {
-    if (this->active_) this->key_trigger_.trigger(key, true);
+  // Every key event of the TCA8418
+  void on_key(uint8_t key, bool pressed) {
+    if (this->active_) this->key_trigger_.trigger(key, pressed);
   }
-  void key_released(uint8_t key) override {
-    if (this->active_) this->key_trigger_.trigger(key, false);
-  }
+#ifdef USE_BLE_KEYBOARD_LISTENER
+  void key_pressed(uint8_t key) override { this->on_key(key, true); }
+  void key_released(uint8_t key) override { this->on_key(key, false); }
+#endif
   Trigger<> *get_state_trigger() { return &this->state_trigger_; }
   Trigger<uint8_t, bool> *get_key_trigger() { return &this->key_trigger_; }
 

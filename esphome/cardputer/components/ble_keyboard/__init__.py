@@ -11,7 +11,7 @@ DEPENDENCIES = ["esp32", "wifi", "tca8418"]
 CONFLICTS_WITH = ["esp32_ble"]
 
 ble_keyboard_ns = cg.esphome_ns.namespace("ble_keyboard")
-BleKeyboard = ble_keyboard_ns.class_("BleKeyboard", cg.Component, tca8418.tca8418_ns.class_("TCA8418Listener"))
+BleKeyboard = ble_keyboard_ns.class_("BleKeyboard", cg.Component)
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -51,7 +51,12 @@ SDKCONFIG = {
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
-    await tca8418.register_listener(await cg.get_variable(config[tca8418.CONF_KEYPAD_ID]), var)
+    keypad = await cg.get_variable(config[tca8418.CONF_KEYPAD_ID])
+    if hasattr(tca8418, "KEY_PUBLISHER"):  # ESPHome 2026.12 replaced the listeners
+        tca8418.KEY_PUBLISHER.add(keypad, automation.parent_ref(var).on_key(tca8418.KEY, tca8418.PRESSED))
+    else:
+        cg.add_define("USE_BLE_KEYBOARD_LISTENER")
+        await tca8418.register_listener(keypad, var)
     if CONF_ON_STATE in config:
         await automation.build_automation(var.get_state_trigger(), [], config[CONF_ON_STATE])
     if CONF_ON_KEY in config:
