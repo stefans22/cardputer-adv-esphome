@@ -23,6 +23,8 @@ v2.2.1), and the NAV/abc label did not react to modifiers. Tests on the device a
 - **G0** leads to the favorites from everywhere, held for 1 s it is the emergency stop. **Opt** is the talk key. Recording
   starts at once, but the view changes only after 0.3 s; a shorter tap is discarded. Recording ends after 60 s at the
   latest, in case the keyboard's release event gets lost.
+- **Status LED** green while the microphone runs, like Opt on the display. ADR 0008 avoided green because the charge LED
+  is green when the battery is full; that is a separate LED, and matching the talk key matters more.
 - **No Ctrl shortcuts.** Ctrl, Alt and Opt are modifiers only for a Bluetooth device. Deep sleep comes from the timeout.
 - **Last tab:** Apple TV and Bluetooth keyboard. The Apple TV remote uses `remote.send_command`; it turns into the text
   input while a text field is open (ADR 0014).

@@ -69,9 +69,10 @@ is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 
 ## LEDs
 
-- RGB LED on the ESP module: **red** (full brightness) while the microphone runs, **blue** (dimmed) while sound
+- RGB LED on the ESP module: **green** (half brightness) while the microphone runs, **blue** (dimmed) while sound
   plays, otherwise off.
-- Charge LED (hardware, not controlled by the firmware): yellow while charging, green when full.
+- Charge LED (hardware, not controlled by the firmware): yellow while charging, green when full. It is a separate LED and stays on,
+  the green of the microphone ends with the recording.
 
 ## Favorites
 

@@ -131,7 +131,7 @@ interval:
             if (sound) id(codec).set_mute_off(); else id(codec).set_mute_on();
           }
 
-  # Status LED: red while the microphone runs, blue while sound plays (not green, that is the charge LED)
+  # Status LED: green while the microphone runs, like Opt on the display; blue while sound plays
   - interval: 200ms
     then:
       - lambda: |-
@@ -144,8 +144,8 @@ interval:
             return;
           }
           auto call = id(status_led).turn_on();
-          call.set_rgb(want == 1 ? 1.0f : 0.0f, 0.0f, want == 2 ? 1.0f : 0.0f);
-          call.set_brightness(want == 1 ? 1.0f : 0.3f);  // microphone at full brightness, sound dimmed
+          call.set_rgb(0.0f, want == 1 ? 1.0f : 0.0f, want == 2 ? 1.0f : 0.0f);
+          call.set_brightness(want == 1 ? 0.5f : 0.3f);  // green looks brighter than the other colors
           call.perform();
 
 globals:
