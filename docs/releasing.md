@@ -5,6 +5,9 @@ workflow `.github/workflows/release.yml` on every push to `main` or `beta`. It r
 the last tag, decides the next version, writes it to the integration's `manifest.json`, commits that to the branch and creates the tag
 `vX.Y.Z` and a GitHub release with generated notes. Nothing is published to npm.
 
+Before that, the workflow builds the firmware with the latest ESPHome; if this fails, there is no release. Together with
+the local check, which uses the version from `flake.lock`, that covers an older and the current ESPHome.
+
 ## Commit messages
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/):

@@ -5,6 +5,7 @@
 ```
 flake.nix                          development environment (nix develop)
 scripts/check.sh                   local checks: host tests, HA integration test, yamllint, esphome config [--compile]
+scripts/build.sh                   esphome config [--compile] with any ESPHome version, used by check.sh and before releases
 tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
 tests/test_hid_keys.cpp            host test: key codes of the Bluetooth keyboard against models of the other side's layouts
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
@@ -40,7 +41,7 @@ docs/                              documentation and ADRs
 ```
 
 ESPHome loads `cardputer/` from GitHub at the version given in `cardputer-remote.yaml`. Paths to headers and
-components are relative to the YAML file that names them. `scripts/check.sh` builds `esphome/local.yaml`, a generated
+components are relative to the YAML file that names them. `scripts/build.sh` builds `esphome/local.yaml`, a generated
 copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml` refers to IDs from `media_player.yaml` (pause on G0, emergency stop, LED).
 
 ## Firmware

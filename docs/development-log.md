@@ -96,3 +96,6 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - NimBLE's own storage would write to flash whenever its data changes. It is off; the component stores pairings itself
   and only if the content differs.
 - Memory while running, memory after stopping and typing on real devices are still to be measured.
+- ESPHome 2026.12 replaced the key listeners of `tca8418` with a generated function (`KEY_PUBLISHER`), so v2.2.0-beta.2 did
+  not build there. The component supports both; the release workflow now builds with the latest ESPHome first. 2026.12
+  also moves from ESP-IDF 5.5 to 6.1.
