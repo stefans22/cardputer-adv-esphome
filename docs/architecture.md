@@ -7,7 +7,7 @@ flake.nix                          development environment (nix develop)
 scripts/check.sh                   local checks: host tests, HA integration test, yamllint, esphome config [--compile]
 scripts/build.sh                   esphome config [--compile] with any ESPHome version, used by check.sh and before releases
 tests/test_ui_state.cpp            host test: keyboard layout, state machine, search, Assist, languages
-tests/test_hid_keys.cpp            host test: key codes of the Bluetooth keyboard against models of the other side's layouts
+tests/test_hid_keys.cpp            host test: key codes of the Bluetooth keyboard against a model of a US layout
 tests/test_url_rewrite.cpp         host test: stream URL rewrite
 tests/test_ha_integration.py       runs the integration in a real Home Assistant core with a simulated device
 tools/screenshots/                 renders README screenshots with include/ui_draw.h and the firmware fonts
@@ -28,7 +28,7 @@ esphome/                           firmware configuration
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
     ui_draw.h                      layout of all views (240 × 135 px)
-    hid_keys.h                     characters to HID key codes per layout; no ESPHome dependency (host tests)
+    hid_keys.h                     keys to HID key codes (US layout); no ESPHome dependency (host tests)
   cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
   cardputer/components/ble_keyboard/  Bluetooth LE keyboard with NimBLE, pairing, storage of pairings (ADR 0015)
 hacs.json                          makes the repository installable through the Marketplace (formerly HACS)
@@ -108,9 +108,11 @@ stops the speaker and then starts voice_assistant.
 | spoken answer | 189 KB |
 | playback | 91 KB (largest block 36 KB) |
 | paused during push-to-talk | 75 KB |
+| Bluetooth keyboard on | 149 KB |
+| Bluetooth keyboard turned off again | 197 KB |
 
-The Bluetooth keyboard costs 6 KB all the time (code and data in RAM, taken from the build); its use while running is not
-measured yet. It refuses to start below 90 KB of free heap, because NimBLE aborts when memory runs out.
+The Bluetooth keyboard costs 6 KB all the time (code and data in RAM, taken from the build) and
+about 50 to 65 KB more while it is on, which it gives back. It refuses to start below 90 KB of free heap, because NimBLE aborts when memory runs out.
 
 Large TCP windows are disabled for streaming; with them the heap fell to 1.5 KB while paused.
 
@@ -126,6 +128,5 @@ sleep timeout, and a 30 mV fall below the peak ends a wrong guess so it cannot d
 Nothing is written to flash periodically or on boot. The safe-mode boot counter and Wi-Fi fast-connect data live in
 RTC memory (`storage: rtc`), as does the list snapshot for deep sleep (about 6.4 KB of the 8 KB RTC slow memory).
 Flash is written only when a user changes a rarely used setting (maximum volume, stay awake, mute), batched by
-ESPHome at most once a minute. Bluetooth pairings are written once when a device is paired (about 0.4 KB), never on connecting or typing, and the
-keyboard layout when it is changed. The player volume changes often and is therefore kept in RTC memory only: it survives
+ESPHome at most once a minute. Bluetooth pairings are written once when a device is paired (about 0.4 KB), never on connecting or typing. The player volume changes often and is therefore kept in RTC memory only: it survives
 deep sleep, and after a power loss it starts at 50 %.

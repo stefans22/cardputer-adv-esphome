@@ -10,7 +10,7 @@ Music Assistant.
 - **Text:** type into text fields on an Apple TV
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
 - **Infrared:** transmitter for Home Assistant's infrared integrations, e.g. to control a television
-- **Bluetooth keyboard:** `Ctrl + B` turns it into a keyboard for tablets and phones (not yet tested on the device)
+- **Bluetooth keyboard:** `Ctrl + B` turns it into a keyboard for tablets and phones
 - Deep sleep after inactivity, woken by any key; emergency stop `Ctrl + Space`; display wakes on motion
 - Status LED, battery level with charging indicator (no deep sleep while charging), English and German UI
 - Runs without PSRAM

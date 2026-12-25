@@ -439,7 +439,6 @@ struct State {
   // ---------- Bluetooth keyboard ----------
   Keyboard keyboard = Keyboard::Off;  // covers all views while it is on
   std::string keyboard_code;          // typed when pairing, shown by the tablet or phone
-  const char *keyboard_layout = "";
   bool keyboard_requested = false;    // Ctrl + B
 
   // Key while the pairing code is entered. Returns true when it is complete and confirmed with Enter.

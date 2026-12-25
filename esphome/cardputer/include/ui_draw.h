@@ -319,8 +319,7 @@ inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
       center(TOP + 30, t.normal, t.text, tr("Waiting for a device ...", "Warte auf ein Gerät ..."));
       center(TOP + 52, t.small, t.dim, tr("Connect in its Bluetooth settings", "Dort in den Bluetooth-Einstellungen verbinden"));
   }
-  it.printf(W / 2, 106, t.small, t.dim, TextAlign::TOP_CENTER, "Layout: %s", s.keyboard_layout);
-  center(122, t.small, t.dim, tr("G0 ends · Fn+L layout", "G0 beendet · Fn+L Layout"));
+  center(122, t.small, t.dim, tr("G0 ends the keyboard", "G0 beendet die Tastatur"));
 }
 
 inline void draw(Display &it, State &s, const Theme &t, const Status &st, uint32_t now_ms) {

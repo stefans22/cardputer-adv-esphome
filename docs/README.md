@@ -19,8 +19,7 @@
 | 5 | Entity search with autocompletion | done |
 | – | Deep sleep with wake-up on keys | done, sleep current not measured |
 | – | Infrared transmitter for televisions | built, not tested on the device |
-| – | Bluetooth keyboard for tablets and phones | built, not tested on the device |
-| 6 | Switchable passive BLE proxy | postponed |
+| – | Bluetooth keyboard for tablets and phones | done |
 
 ## Architecture decision records
 

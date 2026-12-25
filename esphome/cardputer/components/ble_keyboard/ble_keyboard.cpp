@@ -21,7 +21,7 @@ namespace esphome::ble_keyboard {
 static const char *const TAG = "ble_keyboard";
 
 // NimBLE aborts when it runs out of memory while starting, so refuse to start below this.
-// shortcut: estimated, not measured; adjust to the heap values logged by start() on the device.
+// Measured on the device: up to 65 KB are in use while it runs.
 static constexpr size_t MIN_FREE = 90 * 1024, MIN_BLOCK = 20 * 1024;
 static constexpr uint32_t COLLECT_DELAY_MS = 3000;  // the other side has finished setting up the keyboard by then
 

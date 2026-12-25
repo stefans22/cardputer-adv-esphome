@@ -7,7 +7,7 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_ON_KEY, CONF_ON_STATE
 
 DEPENDENCIES = ["esp32", "wifi", "tca8418"]
-# NimBLE and ESPHome's Bluedroid (esp32_ble, bluetooth_proxy) cannot be in one firmware
+# NimBLE and ESPHome's Bluedroid (esp32_ble) cannot be in one firmware
 CONFLICTS_WITH = ["esp32_ble"]
 
 ble_keyboard_ns = cg.esphome_ns.namespace("ble_keyboard")

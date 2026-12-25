@@ -19,12 +19,6 @@ ble_keyboard:
           id(go_to_sleep).execute();
           return;
         }
-        if (pressed && in.fn && in.ch == 'l') {
-          id(keyboard_layout) = (id(keyboard_layout) + 1) % hid::LAYOUTS;
-          s.keyboard_layout = hid::layout_name(static_cast<hid::Layout>(id(keyboard_layout)));
-          id(screen).update();
-          return;
-        }
         if (s.keyboard == ui::Keyboard::Passkey) {
           if (!pressed) return;
           if (s.code_key(in)) id(ble_kbd).enter_passkey(atoi(s.keyboard_code.c_str()));
@@ -33,15 +27,9 @@ ble_keyboard:
         }
         auto send = [](hid::Stroke k) { id(ble_kbd).send(k.mods, k.usage); };
         if (pressed)
-          hid::typer().press(x, s.mods, static_cast<hid::Layout>(id(keyboard_layout)), send);
+          hid::typer().press(x, s.mods, send);
         else
           hid::typer().release(x, send);
-
-globals:
-  - id: keyboard_layout  # hid::Layout; written to flash only when changed with Fn + L
-    type: int
-    restore_value: true
-    initial_value: 'std::string("${language}") == "de" ? 0 : 2'
 
 script:
   - id: keyboard_start
@@ -67,7 +55,6 @@ script:
             return;
           }
           hid::typer().held = 0;
-          ui::state().keyboard_layout = hid::layout_name(static_cast<hid::Layout>(id(keyboard_layout)));
           id(ble_kbd).start(id(battery_level).has_state() ? id(battery_level).state : 100);
 
 binary_sensor:

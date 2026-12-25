@@ -1,6 +1,6 @@
 # Media player: the device as a player for HA and Music Assistant, meant for podcasts (docs/media-player.md).
 # Without PSRAM: MP3 at 64 kbit/s, 16 kHz mono, small buffer. The mixer puts media (spk_media) and the spoken
-# answers of voice_assistant (spk_announce, audio.yaml) on the speaker. Don't combine with a BLE proxy.
+# answers of voice_assistant (spk_announce, audio.yaml) on the speaker.
 
 # The media player would otherwise enable large TCP windows (over 64 KB). Without PSRAM they filled up while paused
 # (the stream keeps coming, nobody reads it): free heap dropped from 92 KB to 1.5 KB. The default window is enough.

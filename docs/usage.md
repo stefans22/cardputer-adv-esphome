@@ -155,22 +155,19 @@ If a device no longer connects, remove the keyboard there and pair it again.
 | Key | Action |
 |---|---|
 | any character | types what is printed on the key, also with Shift |
-| Alt + `a` `o` `u` `s` | ä ö ü ß, with Shift Ä Ö Ü |
-| Alt + `e` | € (German layouts) |
+| Alt + `a` `o` `u` `s` | ä ö ü ß, with Shift Ä Ö Ü (see below) |
 | Fn + `;` `.` `,` `/` | arrow keys, with Shift to select text |
 | Fn + `` ` ``, Fn + Backspace | Esc, Delete |
 | Ctrl, Alt, Opt | Ctrl, Alt/Option, Command/Windows key, together with another key |
-| Fn + `l` | next layout |
 | Ctrl + Esc key | deep sleep, this also ends the keyboard |
 | G0 | end the keyboard |
 
-**Layout:** Bluetooth keyboards send key positions, so the layout shown on the Cardputer must match the hardware keyboard
-layout set on the other device. If special characters or y/z come out wrong, change one of them:
+**Layout on the other device: US.** Bluetooth keyboards send key positions, so this makes every key type what is printed on
+it. If y and z are swapped, the other device uses a German layout for this keyboard:
 
-| Layout | Set on the other device |
-|---|---|
-| Deutsch (Apple) | iPhone, iPad, Mac with German layout; the default with `language: de` |
-| Deutsch (Android, PC) | Android, Windows, Linux with German layout |
-| US | US layout; the default with `language: en`. Umlauts work on Apple devices and Android only |
+- **Android:** the settings for physical keyboards, usually under System > Languages & input. Umlauts need the "Default"
+  layout; with "English (US)" Alt + `a` types only `a`.
+- **iPhone, iPad:** Settings > General > Keyboard > Hardware Keyboard (only visible while connected): "U.S.".
+- **Windows, Linux:** US layout; umlauts do not work there.
 
 The typed text is neither shown nor logged. The device sleeps after the normal timeout; the keyboard is off after waking.
