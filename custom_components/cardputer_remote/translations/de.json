@@ -2,33 +2,68 @@
   "config": {
     "step": {
       "user": {
-        "description": "Wähle den Cardputer und die Labels. Entitäten mit diesen Labels und alle Music-Assistant-Player lassen sich am Gerät sehen und bedienen. Neue Labels kannst du hier anlegen und später Entitäten zuweisen.",
+        "description": "Wähle den Cardputer und seine Favoriten. Ohne weitere Angaben findet die Suche alle Entitäten, und alle lassen sich am Gerät bedienen. Ausgeblendete, Diagnose- und Konfigurations-Entitäten bleiben außen vor. Alle Music-Assistant-Player sind immer dabei.",
         "data": {
           "device_id": "Cardputer",
-          "favorites_label": "Label für Favoriten",
-          "search_label": "Label für die Suche"
+          "favorites": "Favoriten"
         },
         "data_description": {
           "device_id": "Das ESPHome-Gerät mit der Firmware „Cardputer Remote“.",
-          "favorites_label": "Die ersten 9 Entitäten nach Namen liegen auf den Tasten 1 bis 9.",
-          "search_label": "Bis zu 300 Entitäten, Favoriten sind automatisch dabei."
+          "favorites": "Bis zu 5, in der Reihenfolge der Tasten 1 bis 5. Bis zu 3 erscheinen als große Symbole, mehr als Liste."
+        },
+        "sections": {
+          "include": {
+            "name": "Suche: nur diese",
+            "description": "Leer lassen, um alles zu finden. Sonst findet die Suche alles, was zu einem Typ oder einem Ziel passt.",
+            "data": {
+              "domains": "Typen",
+              "target": "Entitäten, Geräte, Bereiche und Labels"
+            }
+          },
+          "exclude": {
+            "name": "Suche: diese nicht",
+            "description": "Hat Vorrang. Was zu einem Typ oder einem Ziel passt, lässt sich weder finden noch bedienen, außer es ist ein Favorit.",
+            "data": {
+              "domains": "Typen",
+              "target": "Entitäten, Geräte, Bereiche und Labels"
+            }
+          }
         }
       },
       "reconfigure": {
-        "description": "Wähle andere Labels. Das Gerät bekommt die neuen Listen sofort.",
+        "description": "Das Gerät übernimmt Änderungen sofort.",
         "data": {
-          "favorites_label": "Label für Favoriten",
-          "search_label": "Label für die Suche"
+          "favorites": "Favoriten"
         },
         "data_description": {
-          "favorites_label": "Die ersten 9 Entitäten nach Namen liegen auf den Tasten 1 bis 9.",
-          "search_label": "Bis zu 300 Entitäten, Favoriten sind automatisch dabei."
+          "favorites": "Bis zu 5, in der Reihenfolge der Tasten 1 bis 5. Bis zu 3 erscheinen als große Symbole, mehr als Liste."
+        },
+        "sections": {
+          "include": {
+            "name": "Suche: nur diese",
+            "description": "Leer lassen, um alles zu finden. Sonst findet die Suche alles, was zu einem Typ oder einem Ziel passt.",
+            "data": {
+              "domains": "Typen",
+              "target": "Entitäten, Geräte, Bereiche und Labels"
+            }
+          },
+          "exclude": {
+            "name": "Suche: diese nicht",
+            "description": "Hat Vorrang. Was zu einem Typ oder einem Ziel passt, lässt sich weder finden noch bedienen, außer es ist ein Favorit.",
+            "data": {
+              "domains": "Typen",
+              "target": "Entitäten, Geräte, Bereiche und Labels"
+            }
+          }
         }
       }
     },
     "abort": {
       "already_configured": "Dieses Gerät ist bereits eingerichtet.",
-      "reconfigure_successful": "Die Labels wurden geändert."
+      "reconfigure_successful": "Die Auswahl wurde geändert."
+    },
+    "error": {
+      "too_many_favorites": "Höchstens 5 Favoriten."
     }
   },
   "issues": {

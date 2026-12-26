@@ -3,11 +3,11 @@
 ESPHome firmware that turns the **M5Stack Cardputer-Adv** into a fast pocket remote for Home Assistant and
 Music Assistant.
 
-- **Favorites:** up to 9 entities chosen by a Home Assistant label; a control view sets brightness, color,
+- **Favorites:** up to 5 entities, up to 3 of them as large icons; a control view sets brightness, color,
   temperature, volume or position
-- **Search:** all entities with a second label, with autocompletion; opens the control view
+- **Search:** all entities of Home Assistant or a selection, with autocompletion; opens the control view
 - **Assist:** push-to-talk on the Opt key and a text input for the conversation agent, sharing one history
-- **Apple TV:** remote control, and typing into text fields
+- **Apple TV:** a remote as its control view, and typing into text fields
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
 - **Infrared:** transmitter for Home Assistant's infrared integrations, e.g. to control a television
 - **Bluetooth keyboard:** turns it into a keyboard for tablets and phones
@@ -17,7 +17,7 @@ Music Assistant.
 
 | Favorites | Search | Music |
 |---|---|---|
-| ![Favorites](docs/images/favorites.png) | ![Search](docs/images/search.png) | ![Music](docs/images/music.png) |
+| ![Favorites](docs/images/icons.png) | ![Search](docs/images/search.png) | ![Music](docs/images/music.png) |
 
 The screenshots are rendered on a PC with the firmware's own drawing code and fonts (example data,
 `tools/screenshots/render.py`).

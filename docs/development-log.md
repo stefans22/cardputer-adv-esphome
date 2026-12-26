@@ -110,3 +110,10 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
   sends `delay_secs: 0`.
 - A template binary sensor without an initial state does not count its first press as a change, so Opt would have been
   ignored once after every boot. It gets an initial state on boot.
+
+## Search in Home Assistant
+
+- The target selector already mixes entities, devices, areas and labels. Its newer versions have their own "exclude", which
+  Home Assistant applies when it resolves the target; the integration's exclude also covers types and works from 2026.8.
+- Home Assistant does not tell integrations with stored entity IDs about a new ID. The labels never had that problem; now
+  the bridge replaces the ID in its config entry.

@@ -23,8 +23,8 @@ enum Mod : uint8_t { FN = 1, SHIFT = 2, CTRL = 4, OPT = 8, ALT = 16 };
 enum class Key : uint8_t { None, Char, Enter, Tab, Backspace, Delete, Escape, Up, Down, Left, Right, Modifier };
 // Keyboard layers as printed on the keys (ADR 0016). Every view puts Fn or Abc on top, modifiers bring up the others.
 enum class Layer : uint8_t { Fn, Abc, Shift, Ctrl, Opt, Alt };
-// Targets: choice between the Apple TV (Tv, or Text while a text field is open there) and the Bluetooth keyboard
-enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Targets, Tv, Text };
+// Keyboard: starts the Bluetooth keyboard. Tv: control view of an Apple TV. Text: for a text field that is open there
+enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Keyboard, Tv, Text };
 // Push-to-talk phases
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 // Bluetooth keyboard, same order as ble_keyboard::Status
@@ -107,7 +107,7 @@ inline const char *view_name(View v) {
     case View::Music: return "Music";
     case View::Search: return "Search";
     case View::Assist: return "Assist";
-    case View::Targets: return "Targets";
+    case View::Keyboard: return "Keyboard";
     case View::Tv: return "TV";
     case View::Text: return "Text";
   }
@@ -127,7 +127,7 @@ struct Favorite {
   float white = 0;  // the same as percent of the light's range
 };
 struct Player { std::string entity, name; };
-struct Tv { std::string remote, name, player; };  // Apple TV: remote entity, name, media player
+struct Tv { std::string remote, name, player, field; };  // Apple TV: remote entity, name, media player, text field
 struct NowPlaying {
   std::string state, title, artist, album;
   float position = 0, duration = 0, volume = 0;  // seconds, seconds, 0..1
@@ -192,7 +192,7 @@ constexpr IconCode ICONS[] = {
     {"play", 0xF040A}, {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
     {"volume-high", 0xF057E}, {"chevron-left", 0xF0141}, {"chevron-right", 0xF0142},
     {"microphone", 0xF036C}, {"robot-outline", 0xF167A}, {"alert-circle-outline", 0xF05D6}, {"magnify", 0xF0349},
-    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF},
+    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF}, {"keyboard", 0xF030C},
 };
 
 inline uint32_t icon_code(const std::string &name) {
@@ -216,8 +216,6 @@ inline std::string icon_for(const Favorite &f) {
   }
   return utf8(cp);
 }
-
-struct Entity { std::string entity, name, domain; };
 
 // Readable name of a Home Assistant domain in the current language; unknown domains stay as they are
 inline std::string domain_label(const std::string &d) {
@@ -248,35 +246,6 @@ inline std::string lower(const std::string &in) {
     }
   }
   return o;
-}
-
-// Rank of one search word, lower is better: 0 name starts with q, 1 a word in the name starts with q,
-// 2 name contains q, 3 entity_id contains q (3+ characters), -1 no match. q must already be lower case.
-inline int word_rank(const Entity &e, const std::string &q) {
-  std::string n = lower(e.name);
-  size_t pos = n.find(q);
-  if (pos == 0) return 0;
-  while (pos != std::string::npos) {
-    char before = n[pos - 1];
-    if (before == ' ' || before == '-' || before == '_' || before == '(') return 1;
-    pos = n.find(q, pos + 1);
-  }
-  if (n.find(q) != std::string::npos) return 2;
-  if (q.size() >= 3 && lower(e.entity).find(q) != std::string::npos) return 3;  // shorter is too vague
-  return -1;
-}
-
-// Like Home Assistant's search: the query is split at spaces and every word must match ("woh li" finds
-// "Wohnzimmer Licht"); the rank is that of the worst-matching word. q must already be lower case.
-inline int match_rank(const Entity &e, const std::string &q) {
-  int worst = -1;
-  for (const auto &word : split(q, ' ')) {
-    if (word.empty()) continue;
-    int r = word_rank(e, word);
-    if (r < 0) return -1;
-    worst = std::max(worst, r);
-  }
-  return worst;
 }
 
 // Decides when the battery is empty. Needs three readings in a row below the threshold (the sensor reports once a
@@ -503,9 +472,13 @@ struct State {
       if (entity.empty() && !text_unsent) open_tab(text_back);
       return;
     }
-    bool list = view == View::Favorites || (view == View::Music && !player_list) || view == View::Targets || view == View::Tv;
+    bool list = view == View::Favorites || (view == View::Music && !player_list) || view == View::Keyboard ||
+                (view == View::Tv && field_on_tv());
     if (!entity.empty() && list && (voice == Voice::Idle || voice == Voice::Error)) open_text();
   }
+
+  // The open text field belongs to the Apple TV in the remote
+  bool field_on_tv() const { return !field_entity.empty() && tv < tvs.size() && tvs[tv].field == field_entity; }
 
   std::string take_text() {
     std::string t;
@@ -526,23 +499,22 @@ struct State {
   bool keyboard_requested = false;    // output: start it
 
   // ---------- Apple TV remote ----------
-  uint8_t target = 0;             // selected in the Targets view: 0 Apple TV, 1 Bluetooth
   std::vector<Tv> tvs;
   size_t tv = 0;                  // the one the keys go to
-  View tv_back = View::Targets;   // where it was opened: Targets, Favorites or Search
+  View tv_back = View::Favorites;  // where it was opened: Favorites or Search
 
-  // "remote entity;name;media player" each
+  // "remote entity;name;media player;text field sensor" each
   void set_tvs(const std::vector<std::string> &items) {
     std::string old = tv < tvs.size() ? tvs[tv].remote : "";
     tvs.clear();
-    tv = 0;
+    tv = SIZE_MAX;
     for (const auto &i : items) {
       auto f = split(i);
-      f.resize(3);
+      f.resize(4);
       if (f[0] == old) tv = tvs.size();
-      if (!f[0].empty()) tvs.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2]});
+      if (!f[0].empty()) tvs.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2], f[3]});
     }
-    if (tvs.empty() && view == View::Tv) home();
+    if (tv >= tvs.size() && view == View::Tv) home();
   }
 
   // Key while the pairing code is entered. Returns true when it is complete and confirmed with Enter.
@@ -553,11 +525,17 @@ struct State {
   }
 
   // ---------- Search ----------
-  static constexpr size_t MAX_ENTITIES = 300;
-  std::vector<Entity> entities;
-  std::vector<uint16_t> hits;  // indices into entities, best match first
+  // Home Assistant searches (custom_components/cardputer_remote/search.py) and sends only the best matches
+  static constexpr size_t MAX_MATCHES = 12;
+  enum class Search : uint8_t { Idle, Waiting, Done, Failed };
+  Search search = Search::Idle;
+  uint32_t search_id = 0;         // of the last request; answers to earlier ones are dropped
+  uint32_t search_ms = 0;         // when it was typed
+  bool search_requested = false;  // output: send the input to HA
+  bool open_match = false;        // Enter came before the answer: open the match as soon as it is there
+  std::vector<Favorite> hits;     // best match first; the previous ones stay visible until the answer arrives
   size_t hit_cursor = 0;
-  std::string suggestion;      // rest of the best name matching the input (grey after the cursor)
+  std::string suggestion;         // rest of the best name matching the input (grey after the cursor)
   // ---------- Control view ----------
   static constexpr uint32_t DIGIT_LOCK_MS = 500;
   static constexpr int COLOR_COUNT = 9;
@@ -584,17 +562,49 @@ struct State {
   // Player whose title HA sends: the one in the control view, otherwise the one of the music tab
   std::string shown_player() const { return media_detail() ? detail.entity : active_player(); }
 
-  // One entry "entity_id;name;domain" each, at most MAX_ENTITIES
-  void set_entities(const std::vector<std::string> &items) {
-    entities.clear();
-    for (const auto &i : items) {
-      if (entities.size() >= MAX_ENTITIES) break;
-      auto f = split(i);
-      f.resize(3);
-      if (f[0].empty()) continue;
-      entities.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2].empty() ? domain_of(f[0]) : f[2]});
+  void start_search() {
+    hit_cursor = 0;
+    open_match = false;
+    if (input.empty()) {
+      hits.clear();
+      search = Search::Idle;
+    } else {
+      search_id++;
+      search = Search::Waiting;
+      search_ms = now_ms;
+      search_requested = true;
     }
-    update_search();
+    update_suggestion();
+  }
+
+  // HA is connected (again): an unanswered request has to be sent once more
+  bool repeat_search() {
+    if (view != View::Search || (search != Search::Waiting && search != Search::Failed)) return false;
+    search = Search::Waiting;
+    return true;
+  }
+
+  // Entries as in set_favorites. Set now_ms before, the match may open. Returns true if the screen changes.
+  bool set_matches(uint32_t request, const std::vector<std::string> &items) {
+    if (request != search_id || (search != Search::Waiting && search != Search::Failed)) return false;
+    hits.clear();
+    for (const auto &i : items)
+      if (!i.empty() && hits.size() < MAX_MATCHES) hits.push_back(parse_favorite(i));
+    if (hit_cursor >= hits.size()) hit_cursor = hits.empty() ? 0 : hits.size() - 1;
+    search = Search::Done;
+    update_suggestion();
+    if (open_match && view == View::Search && !talking && !hits.empty()) open_detail(hits[hit_cursor], true);
+    open_match = false;
+    return view == View::Search || view == View::Control || view == View::Tv;
+  }
+
+  bool search_timeout() {
+    if (search != Search::Waiting) return false;
+    search = Search::Failed;
+    open_match = false;
+    hits.clear();
+    suggestion.clear();
+    return view == View::Search;
   }
 
   // State of the entity in the control view
@@ -608,9 +618,8 @@ struct State {
   std::string active_entity() const { return detail_active ? detail.entity : ""; }
 
   // ---------- Snapshot for deep sleep (kept in RTC memory, never in flash) ----------
-  // Favorites, players and, if wanted, the search list in the formats HA sends, sections separated by \x1e,
-  // entries by \x1f.
-  std::string snapshot(bool with_entities) const {
+  // Favorites and players in the formats HA sends, sections separated by \x1e, entries by \x1f.
+  std::string snapshot() const {
     std::string out;
     char level[16];
     for (const auto &f : favorites) {
@@ -619,16 +628,13 @@ struct State {
     }
     out += '\x1e';
     for (const auto &p : players) out += p.entity + ";" + p.name + '\x1f';
-    out += '\x1e';
-    if (with_entities)
-      for (const auto &e : entities) out += e.entity + ";" + e.name + ";" + e.domain + '\x1f';
     return out;
   }
 
   // Lists from a snapshot; HA replaces them as soon as it is connected again
   void restore(const std::string &snap) {
     auto sections = split(snap, '\x1e');
-    sections.resize(3);
+    sections.resize(2);
     auto items = [](const std::string &s) {
       auto v = split(s, '\x1f');
       if (!v.empty() && v.back().empty()) v.pop_back();
@@ -636,32 +642,21 @@ struct State {
     };
     set_favorites(items(sections[0]), false);
     set_players(items(sections[1]));
-    if (!sections[2].empty()) set_entities(items(sections[2]));
   }
 
-  void update_search() {
-    hits.clear();
+  // Suggest the rest of the best name only if it starts with the whole input
+  void update_suggestion() {
     suggestion.clear();
-    hit_cursor = 0;
-    if (input.empty()) return;
-    std::string q = lower(input);
-    std::vector<std::pair<int, uint16_t>> ranked;
-    for (size_t i = 0; i < entities.size(); i++) {
-      int r = match_rank(entities[i], q);
-      if (r >= 0) ranked.push_back({r, (uint16_t) i});
-    }
-    std::stable_sort(ranked.begin(), ranked.end(), [this](const auto &a, const auto &b) {
-      return a.first != b.first ? a.first < b.first : lower(entities[a.second].name) < lower(entities[b.second].name);
-    });
-    for (const auto &r : ranked) hits.push_back(r.second);
-    // suggest the rest of the best name only if it starts with the whole input
-    if (!hits.empty() && caret == input.size() && lower(entities[hits[0]].name).rfind(q, 0) == 0)
-      suggestion = entities[hits[0]].name.substr(input.size());
+    if (input.empty() || hits.empty() || caret != input.size()) return;
+    const std::string &name = hits[0].name;
+    if (lower(name).rfind(lower(input), 0) == 0) suggestion = name.substr(input.size());
   }
 
-  static constexpr size_t MAX_FAVORITES = 9;
+  static constexpr size_t MAX_FAVORITES = 5;  // fit on one page
+  // Up to three favorites are shown as large icons side by side: there left/right selects and up/down changes the value
+  bool tiles() const { return !favorites.empty() && favorites.size() <= 3; }
 
-  // HA sends the list sorted by name. from_ha=false: fallback from favorites.yaml.
+  // In the order chosen in HA. from_ha=false: fallback from favorites.yaml.
   void set_favorites(const std::vector<std::string> &items, bool from_ha = true) {
     if (!from_ha && favorites_from_ha) return;
     favorites.clear();
@@ -728,22 +723,24 @@ struct State {
 
   // Tabs in tab bar order; the control view belongs to where it was opened
   int tab_index() const {
-    switch (view == View::Tv ? tv_back : view) {
+    View v = view == View::Text ? text_back : view;
+    switch (v == View::Tv ? tv_back : v) {
       case View::Control: return from_search ? 1 : 0;
       case View::Search: return 1;
       case View::Assist: return 2;
       case View::Music: return 3;
-      case View::Targets: case View::Text: return 4;
+      case View::Keyboard: return 4;
       default: return 0;
     }
   }
 
   void open_detail(const Favorite &f, bool search) {
     for (size_t i = 0; i < tvs.size(); i++) {
-      if (tvs[i].player != f.entity) continue;
-      tv = i;  // an Apple TV: its remote says more than the player
+      if (tvs[i].player != f.entity && tvs[i].remote != f.entity) continue;
+      tv = i;  // an Apple TV: its control view is the remote, or the text input while a text field is open
       tv_back = search ? View::Search : View::Favorites;
       view = View::Tv;
+      if (field_on_tv()) open_text();
       return;
     }
     detail = f;
@@ -771,19 +768,20 @@ struct State {
     if (view == View::Assist) assist_draft = input;
     if (view == View::Text) text_draft = text_unsent && !field_entity.empty() ? input : "";
     view = v;
+    search = Search::Idle;
+    hits.clear();
+    suggestion.clear();
     input = v == View::Assist ? assist_draft : v == View::Text ? text_draft : "";
     caret = input.size();
     history_pos = -1;
     player_list = false;
     text_unsent = v == View::Text && !input.empty();
     text_status = TextStatus::None;
-    if (v == View::Targets) target = tvs.empty() && field_entity.empty() ? 1 : 0;
   }
 
   // Text field on the TV; afterwards back to where it opened
   void open_text() {
-    text_back = view == View::Favorites || view == View::Music || tvs.empty() ? view : View::Tv;
-    if (view != View::Tv) tv_back = View::Targets;
+    text_back = view;
     open_tab(View::Text);
   }
 
@@ -793,7 +791,7 @@ struct State {
     // Ctrl, Alt and Opt belong to the Bluetooth keyboard; here such a combination must not switch anything
     if (talking || (in.mods & (CTRL | ALT | OPT))) return false;
     if (in.key == Key::Tab) {  // next tab, with Shift the previous one
-      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Targets};
+      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Keyboard};
       open_tab(order[(tab_index() + (in.mods & SHIFT ? 4 : 1)) % 5]);
       return true;
     }
@@ -806,10 +804,12 @@ struct State {
         case '`': in.key = Key::Escape; break;
       }
     }
+    open_match = false;
     std::string before = input;
     size_t caret_before = caret;
     bool redraw = has_input() ? handle_input(in) : handle_list(in);
-    if (view == View::Search && (input != before || caret != caret_before)) update_search();
+    if (view == View::Search && input != before) start_search();
+    else if (view == View::Search && caret != caret_before) update_suggestion();
     if (view == View::Text && input != before) {
       text_unsent = true;
       text_status = TextStatus::None;
@@ -839,7 +839,7 @@ struct State {
   bool handle_list(const Input &in) {
     bool letter = in.key == Key::Char && ((in.ch >= 'a' && in.ch <= 'z') || (in.ch >= 'A' && in.ch <= 'Z'));
     if (letter && !player_list) {
-      if (view == View::Tv && !field_entity.empty()) open_text();
+      if (view == View::Tv && field_on_tv()) open_text();
       else open_tab(View::Search);
       input.insert(caret++, 1, in.ch);
       return true;
@@ -847,7 +847,7 @@ struct State {
     switch (view) {
       case View::Control: return handle_control(in);
       case View::Music: return handle_music(in);
-      case View::Targets: return handle_targets(in);
+      case View::Keyboard: return handle_keyboard_tab(in);
       case View::Tv: return handle_tv(in);
       default: return handle_favorites(in);
     }
@@ -856,11 +856,15 @@ struct State {
   bool handle_favorites(const Input &in) {
     const Favorite *f = selected();
     switch (in.key) {
-      case Key::Up: move(-1); return true;
-      case Key::Down: move(1); return true;
-      case Key::Left: case Key::Right:
-        if (f) send("step", f->entity, in.key == Key::Right ? 1 : -1);
+      case Key::Up: case Key::Down: case Key::Left: case Key::Right: {
+        bool vertical = in.key == Key::Up || in.key == Key::Down;
+        if (vertical != tiles()) {
+          move(in.key == Key::Down || in.key == Key::Right ? 1 : -1);
+          return true;
+        }
+        if (f) send("step", f->entity, in.key == Key::Up || in.key == Key::Right ? 1 : -1);
         return false;  // the screen changes once HA sends the new state
+      }
       case Key::Enter:
         if (!f) return false;
         open_detail(*f, false);
@@ -917,34 +921,12 @@ struct State {
     return true;
   }
 
-  bool handle_targets(const Input &in) {
+  bool handle_keyboard_tab(const Input &in) {
     switch (in.key) {
-      case Key::Up: target = 0; return true;
-      case Key::Down: target = 1; return true;
       case Key::Escape: case Key::Backspace: case Key::Delete: home(); return true;
-      case Key::Enter: return start_target();
-      case Key::Char:
-        if (in.ch != '1' && in.ch != '2') return false;
-        target = in.ch - '1';
-        start_target();
-        return true;
+      case Key::Enter: keyboard_requested = true; return false;  // drawn once Bluetooth has started
       default: return false;
     }
-  }
-
-  bool start_target() {
-    if (target == 1) {
-      keyboard_requested = true;
-      return false;  // drawn once Bluetooth has started
-    }
-    if (!field_entity.empty()) {
-      open_text();
-      return true;
-    }
-    if (tvs.empty()) return false;
-    tv_back = View::Targets;
-    view = View::Tv;
-    return true;
   }
 
   // Every key goes to the Apple TV; Enter confirms there. Esc leaves the view, nothing on the TV changes.
@@ -963,10 +945,6 @@ struct State {
         return true;
       case Key::Char:
         if (in.ch == ' ') cmd = "play_pause";
-        if ((in.ch == '[' || in.ch == ']') && tvs.size() > 1) {
-          tv = (tv + (in.ch == ']' ? 1 : tvs.size() - 1)) % tvs.size();
-          return true;
-        }
         break;
       default: break;
     }
@@ -1042,9 +1020,14 @@ struct State {
           return true;
         }
         if (view == View::Search) {  // open the selected match in the control view
-          if (hits.empty()) return false;
-          const Entity &e = entities[hits[hit_cursor]];
-          open_detail(Favorite{e.entity, e.name, "", "", "..."}, true);
+          if (search == Search::Waiting) open_match = true;
+          if (search == Search::Failed) {
+            search = Search::Waiting;
+            search_requested = true;
+            return true;
+          }
+          if (search != Search::Done || hits.empty()) return false;
+          open_detail(hits[hit_cursor], true);
           return true;
         }
         ask(input);
@@ -1070,7 +1053,7 @@ struct State {
       case Key::Right:
         if (caret >= input.size()) {  // at the end: accept the suggestion
           if (view != View::Search || suggestion.empty()) return false;
-          input = entities[hits[0]].name;  // with the name's spelling
+          input = hits[0].name;  // with the name's spelling
           caret = input.size();
           return true;
         }

@@ -20,14 +20,13 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_FAVORITES_LABEL, CONF_SEARCH_LABEL, DOMAIN, PROTOCOL
+from .const import CONF_EXCLUDE, CONF_FAVORITES, CONF_INCLUDE, DOMAIN, MAX_FAVORITES, PROTOCOL
 from .entries import command_action, detail, entry as format_entry, join
+from .search import EntityFilter, search
 
 _LOGGER = logging.getLogger(__name__)
 
-# limits of the firmware (include/ui_state.h)
-MAX_FAVORITES = 9
-MAX_ENTITIES = 300
+MAX_MATCHES = 12  # as in the firmware (include/ui_state.h)
 
 
 class Bridge:
@@ -54,6 +53,7 @@ class Bridge:
             "hello": self._on_hello,
             "active": self._on_active,
             "command": self._on_command,
+            "search": self._on_search,
             "question": self._on_question,
             "text": self._on_text,
         }.items():
@@ -107,8 +107,8 @@ class Bridge:
         async with self._command_lock:
             entity_id, command = event.data["entity"], event.data["command"]
             state = self.hass.states.get(entity_id)
-            if state is None or entity_id not in self._allowed():
-                _LOGGER.warning("Ignored %s for %s: it has none of the labels for the remote", command, entity_id)
+            if state is None or not self._is_allowed(entity_id):
+                _LOGGER.warning("Ignored %s for %s: the remote may not control it", command, entity_id)
                 return
             action = command_action(command, float(event.data["value"]), state)
             if action is None:
@@ -120,6 +120,18 @@ class Bridge:
                 )
             except (HomeAssistantError, vol.Invalid) as err:
                 _LOGGER.warning("%s for %s failed: %s", command, entity_id, err)
+
+    async def _on_search(self, event: Event) -> None:
+        if not self.online:
+            return  # the device asks again after its hello
+        # The device drops answers to anything but its last request
+        allowed = EntityFilter(self.hass, self.entry.data)
+        # The player of an Apple TV already opens the remote
+        duplicates = {remote.entity_id for player, _, remote in self._tvs() if player in allowed}
+        states = (s for s in self.hass.states.async_all() if s.entity_id in allowed and s.entity_id not in duplicates)
+        matches = search(states, event.data["query"], MAX_MATCHES)
+        items = [format_entry(state, self.language) for state in matches]
+        await self._send("set_matches", {"request": int(event.data["request"]), "items": items})
 
     async def _on_question(self, event: Event) -> None:
         error = False
@@ -146,7 +158,7 @@ class Bridge:
         error = ""
         try:
             if (config_entry_id := self._keyboards().get(event.data["entity"])) is None:
-                raise HomeAssistantError(f"{event.data['entity']} has none of the labels for the remote")
+                raise HomeAssistantError(f"the remote may not use {event.data['entity']}")
             if not (action := self._esphome_action("take_text")):
                 return
             response = await self.hass.services.async_call(
@@ -167,12 +179,15 @@ class Bridge:
     @callback
     def _on_registry_updated(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
         data = event.data
-        if data["action"] != "update" or data["changes"].keys() & {"labels", "name", "entity_id"}:
+        if old := data.get("old_entity_id"):
+            self._rename(old, data["entity_id"])
+        relevant = {"area_id", "entity_category", "entity_id", "hidden_by", "labels", "name"}
+        if data["action"] != "update" or data["changes"].keys() & relevant:
             self._lists_changed.async_schedule_call()
 
     async def _on_state_changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
-        if entity_id in self._labelled(CONF_FAVORITES_LABEL):
+        if entity_id in self._favorites():
             self._favorites_changed.async_schedule_call()
         if entity_id == self.player:
             await self._send_now_playing()
@@ -191,15 +206,12 @@ class Bridge:
         await self._send_favorites()
         players = [join(s.entity_id, s.name) for s in self._states(self._players())]
         await self._send_changed("set_players", {"items": players})
-        searchable = self._states(self._labelled(CONF_SEARCH_LABEL) | self._labelled(CONF_FAVORITES_LABEL))
-        entities = [join(s.entity_id, s.name, s.domain) for s in searchable[:MAX_ENTITIES]]
-        await self._send_changed("set_entities", {"items": entities})
-        tvs = [join(s.entity_id, s.name, player) for player, s in self._tvs()]
+        tvs = [join(s.entity_id, s.name, player, field) for player, field, s in self._tvs()]
         await self._send_changed("set_tvs", {"items": tvs}, optional=True)
         await self._send_text_field()
 
     async def _send_favorites(self) -> None:
-        favorites = self._states(self._labelled(CONF_FAVORITES_LABEL))[:MAX_FAVORITES]
+        favorites = [state for entity_id in self._favorites() if (state := self.hass.states.get(entity_id))]
         await self._send_changed("set_favorites", {"items": [format_entry(s, self.language) for s in favorites]})
 
     async def _send_detail(self) -> None:
@@ -265,9 +277,22 @@ class Bridge:
                     return f"{name.replace('-', '_')}_{action}"
         return None
 
-    def _labelled(self, conf_label: str) -> set[str]:
-        entries = er.async_entries_for_label(er.async_get(self.hass), self.entry.data[conf_label])
-        return {entry.entity_id for entry in entries}
+    def _favorites(self) -> list[str]:
+        return self.entry.data.get(CONF_FAVORITES, [])[:MAX_FAVORITES]
+
+    @callback
+    def _rename(self, old: str, new: str) -> None:
+        """The chosen entities are stored by entity ID."""
+
+        def replace(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {k: replace(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [replace(v) for v in value]
+            return new if value == old else value
+
+        chosen = {k: replace(v) for k, v in self.entry.data.items() if k in (CONF_FAVORITES, CONF_INCLUDE, CONF_EXCLUDE)}
+        self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, **chosen})
 
     def _players(self) -> set[str]:
         return {
@@ -277,7 +302,7 @@ class Bridge:
         }
 
     def _keyboards(self) -> dict[str, str]:
-        """Sensors for an open text field and their config entry, of every Apple TV with a labelled entity."""
+        """Sensors for an open text field and their config entry, of every Apple TV the remote may use."""
         return {
             e.entity_id: e.config_entry_id
             for e in self._apple_tv_entries()
@@ -285,23 +310,30 @@ class Bridge:
         }
 
     def _apple_tv_entries(self) -> list[er.RegistryEntry]:
-        """All entities of every Apple TV with a labelled entity."""
-        labelled = self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL)
+        """All entities of every Apple TV with an entity that is a favorite or searchable."""
         entries = [e for e in er.async_get(self.hass).entities.values() if e.platform == "apple_tv"]
-        allowed = {e.config_entry_id for e in entries if e.entity_id in labelled}
+        searchable, favorites = EntityFilter(self.hass, self.entry.data), self._favorites()
+        allowed = {e.config_entry_id for e in entries if e.entity_id in favorites or e.entity_id in searchable}
         return [e for e in entries if e.config_entry_id in allowed]
 
-    def _tvs(self) -> list[tuple[str, State]]:
-        """Media player and state of the remote of these Apple TVs."""
+    def _tvs(self) -> list[tuple[str, str, State]]:
+        """Media player, sensor for an open text field and state of the remote of these Apple TVs."""
         entries = self._apple_tv_entries()
         players = {e.config_entry_id: e.entity_id for e in entries if e.domain == "media_player"}
         remotes = {e.entity_id: e.config_entry_id for e in entries if e.domain == "remote"}
-        return [(players.get(remotes[s.entity_id], ""), s) for s in self._states(remotes)]
+        fields = {config_entry_id: entity_id for entity_id, config_entry_id in self._keyboards().items()}
+        return [
+            (players.get(remotes[s.entity_id], ""), fields.get(remotes[s.entity_id], ""), s) for s in self._states(remotes)
+        ]
 
-    def _allowed(self) -> set[str]:
-        """The device may only see and control these."""
-        remotes = {state.entity_id for _, state in self._tvs()}
-        return self._labelled(CONF_FAVORITES_LABEL) | self._labelled(CONF_SEARCH_LABEL) | self._players() | remotes
+    def _is_allowed(self, entity_id: str) -> bool:
+        """The device may only see and control favorites, searchable entities, players and Apple TVs."""
+        return (
+            entity_id in self._favorites()
+            or entity_id in EntityFilter(self.hass, self.entry.data)
+            or entity_id in self._players()
+            or any(state.entity_id == entity_id for _, _, state in self._tvs())
+        )
 
     def _states(self, entity_ids: Iterable[str]) -> list[State]:
         states = [state for entity_id in entity_ids if (state := self.hass.states.get(entity_id))]
@@ -309,10 +341,9 @@ class Bridge:
 
     @callback
     def _set_active(self, event: Event) -> None:
-        allowed = self._allowed()
         player, entity = event.data.get("player", ""), event.data.get("entity", "")
-        self.player = player if player in allowed else ""
-        self.entity = entity if entity in allowed else ""
+        self.player = player if self._is_allowed(player) else ""
+        self.entity = entity if self._is_allowed(entity) else ""
         # the device starts with an empty view after every change
         self._sent.pop("set_now_playing", None)
         self._sent.pop("set_detail", None)
@@ -322,15 +353,17 @@ class Bridge:
     def _watch(self) -> None:
         if self._unwatch:
             self._unwatch()
-        watched = self._labelled(CONF_FAVORITES_LABEL) | {self.player, self.entity} - {""} | set(self._keyboards())
+        watched = set(self._favorites()) | {self.player, self.entity} - {""} | set(self._keyboards())
         self._unwatch = async_track_state_change_event(self.hass, watched, self._on_state_changed)
 
     @callback
-    def _set_issue(self, name: str, active: bool, translation_key: str) -> None:
-        issue_id = f"{name}_{self.entry.entry_id}"
+    def _set_issue(self, issue: str, active: bool, translation_key: str) -> None:
+        issue_id = f"{issue}_{self.entry.entry_id}"
         if not active:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
+        device = dr.async_get(self.hass).async_get(self.entry.data[CONF_DEVICE_ID])
+        name = (device and (device.name_by_user or device.name)) or "Cardputer"
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -339,5 +372,5 @@ class Bridge:
             severity=ir.IssueSeverity.WARNING,
             learn_more_url="https://github.com/stefans22/cardputer-adv-esphome/blob/main/docs/setup.md#5-updating",
             translation_key=translation_key,
-            translation_placeholders={"name": self.entry.title},
+            translation_placeholders={"name": name},
         )

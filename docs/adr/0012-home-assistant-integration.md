@@ -1,6 +1,6 @@
 # 0012 Home Assistant integration via HACS
 
-Status: accepted
+Status: accepted, labels changed by [0017](0017-search-in-home-assistant.md)
 Date: 2026-12-25
 
 HACS is built into Home Assistant as the Marketplace since 2026.11; everything below applies to both.

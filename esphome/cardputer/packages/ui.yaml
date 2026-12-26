@@ -56,7 +56,7 @@ font:
       url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
     size: 16
     bpp: 4
-    glyphs:
+    glyphs: &icons
       - "\U000F0335"  # lightbulb
       - "\U000F0769"  # ceiling-light
       - "\U000F06B5"  # lamp
@@ -102,6 +102,15 @@ font:
       - "\U000F0349"  # magnify
       - "\U000F0EC5"  # remote-tv
       - "\U000F00AF"  # bluetooth
+      - "\U000F030C"  # keyboard
+  # The same icons for up to three favorites; costs flash, not RAM
+  - id: font_icons_big
+    file:
+      type: web
+      url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 40
+    bpp: 4
+    glyphs: *icons
 
 color:
   - id: c_bar
@@ -151,6 +160,10 @@ tca8418:
         if (s.player_changed || s.active_entity_changed) {
           s.player_changed = s.active_entity_changed = false;
           id(ha_active).execute();
+        }
+        if (s.search_requested) {
+          s.search_requested = false;
+          id(search_ha).execute();
         }
         if (s.has_question) {
           s.has_question = false;
@@ -271,7 +284,7 @@ display:
         it.print(it.get_width() / 2, 75, id(font_small), id(c_dim), TextAlign::CENTER, "Home · Music Assistant");
         return;
       }
-      ui::Theme theme{id(font_small), id(font_normal), id(font_big), id(font_icons),
+      ui::Theme theme{id(font_small), id(font_normal), id(font_big), id(font_icons), id(font_icons_big),
                       id(c_bar), id(c_accent), id(c_text), id(c_dim)};
       auto now = id(ha_time).now();
       ui::Status status{now.is_valid(), now, id(battery_level).has_state(), id(battery_level).state,

@@ -15,10 +15,12 @@ from types import MappingProxyType
 
 from homeassistant import bootstrap, loader
 from homeassistant.config_entries import ConfigEntries, ConfigEntry, ConfigEntryState
-from homeassistant.const import MATCH_ALL
+from homeassistant.const import MATCH_ALL, EntityCategory
 from homeassistant.core import CoreState, HomeAssistant, State, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir, label_registry as lr
+from homeassistant.helpers import (
+    area_registry as ar, device_registry as dr, entity_registry as er, issue_registry as ir, label_registry as lr,
+)
 from homeassistant.util import dt as dt_util
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -108,12 +110,35 @@ def check_entries():
         assert command_action(command, value, state) == expected, (command, command_action(command, value, state))
 
 
+def check_search():
+    from custom_components.cardputer_remote.search import search
+
+    states = [State(entity_id, "on", {"friendly_name": name}) for entity_id, name in [
+        ("light.wohnzimmer", "Wohnzimmer Licht"), ("light.kueche", "Küche Decke"), ("switch.kaffee", "Kaffeemaschine"),
+        ("cover.wohnzimmer", "Rollo Wohnzimmer"), ("sensor.aaa", "Wohnzimmer Aaa"), ("sensor.maschine", "Maschine Strom"),
+    ]]
+    for text, expected in [
+        # names that start with it, words that do, both before sensors
+        ("woh", ["light.wohnzimmer", "cover.wohnzimmer", "sensor.aaa"]),
+        ("KÜ", ["light.kueche"]),
+        ("maschine", ["sensor.maschine", "switch.kaffee"]),  # a match inside a word comes last
+        ("woh li", ["light.wohnzimmer"]),
+        (" zimmer  rollo ", ["cover.wohnzimmer"]),
+        ("switch", ["switch.kaffee"]),  # entity ID, from 3 characters
+        ("sw", []),
+        ("woh xyz", []),
+        ("  ", []),
+    ]:
+        assert [s.entity_id for s in search(states, text, 12)] == expected, (text, search(states, text, 12))
+    assert len(search(states, "woh", 2)) == 2
+
+
 class Device:
     """The firmware's API actions; records the calls."""
 
     def __init__(self, hass):
         self.hass, self.calls, self.asleep = hass, [], False
-        for action in ("hello", "set_favorites", "set_players", "set_entities", "set_detail", "set_now_playing", "set_answer",
+        for action in ("hello", "set_favorites", "set_players", "set_matches", "set_detail", "set_now_playing", "set_answer",
                        "set_tvs", "set_text_field", "set_text_result"):
             hass.services.async_register("esphome", PREFIX + action, self.call)
 
@@ -139,6 +164,8 @@ class Device:
 
 
 async def check_bridge(config_dir):
+    from custom_components.cardputer_remote.search import EntityFilter
+
     hass = HomeAssistant(config_dir)
     loader.async_setup(hass)
     hass.config_entries = ConfigEntries(hass, {})
@@ -167,7 +194,7 @@ async def check_bridge(config_dir):
             entities.async_update_entity(entity_id, labels={label})
         hass.states.async_set(entity_id, state, {"friendly_name": name, **attributes})
 
-    for i in range(10):
+    for i in range(7):
         add(f"light.l{i}", f"Light {i}", "on", label=favorite, brightness=204)
     add("switch.coffee", "coffee", "off", label=search)
     add("switch.secret", "Secret", "off")
@@ -188,15 +215,20 @@ async def check_bridge(config_dir):
 
     hass.services.async_register("conversation", "process", process, supports_response=SupportsResponse.OPTIONAL)
 
-    # setup dialog: existing default label is preselected, a second setup is refused
+    # setup dialog: at most 5 favorites, a second setup is refused
     flow = hass.config_entries.flow
     form = await flow.async_init(DOMAIN, context={"source": "user"})
     assert form["type"] == "form", form
-    defaults = {str(key): key.default() for key in form["data_schema"].schema if callable(key.default)}
-    assert defaults == {"favorites_label": favorite}, defaults
-    user_input = {"device_id": device.id, "favorites_label": favorite, "search_label": search}
+    types = form["data_schema"].schema["exclude"].schema.schema["domains"].config["options"]
+    assert {option["value"] for option in types} == {"light", "media_player", "switch"}, types
+    lights = [f"light.l{i}" for i in (3, 0, 1, 2, 4, 5)]
+    user_input = {"device_id": device.id, "favorites": lights, "include": {}, "exclude": {}}
+    form = await flow.async_configure(form["flow_id"], user_input)
+    assert form["errors"] == {"favorites": "too_many_favorites"}, form
+    user_input["favorites"] = lights[:5]
+    user_input["exclude"] = {"target": {"entity_id": ["switch.secret"]}}
     result = await flow.async_configure(form["flow_id"], user_input)
-    assert result["type"] == "create_entry" and result["title"] == "Cardputer Remote", result
+    assert result["type"] == "create_entry" and result["title"] == "Cardputer: Favorites & search", result
     entry = result["result"]
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
@@ -206,22 +238,25 @@ async def check_bridge(config_dir):
 
     # old or newer firmware: a hint and no messages
     issues = ir.async_get(hass)
-    for data, key in [({}, "firmware_too_old"), ({"protocol": "99"}, "firmware_too_new")]:
+    for data, key in [({}, "firmware_too_old"), ({"protocol": "2"}, "firmware_too_old"), ({"protocol": "99"}, "firmware_too_new")]:
         device.fire("hello", **data)
         assert await device.taken() == []
         assert issues.async_get_issue(DOMAIN, f"firmware_{entry.entry_id}").translation_key == key
+    assert issues.async_get_issue(DOMAIN, f"firmware_{entry.entry_id}").translation_placeholders == {"name": "Cardputer Remote"}
 
-    hello = {"protocol": "2", "language": "de", "player": "media_player.kitchen", "entity": ""}
+    device.fire("search", request="1", query="light")
+    assert await device.taken() == []
+
+    hello = {"protocol": "3", "language": "de", "player": "media_player.kitchen", "entity": ""}
     device.fire("hello", **hello)
     calls = await device.taken()
     assert not issues.issues.get((DOMAIN, f"firmware_{entry.entry_id}"))
-    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_entities", "set_tvs", "set_text_field",
-                                          "set_now_playing"], calls
+    assert [name for name, _ in calls] == ["set_favorites", "set_players", "set_tvs", "set_text_field", "set_now_playing"], calls
     sent = dict(calls)
-    assert len(sent["set_favorites"]["items"]) == 9 and sent["set_favorites"]["items"][0] == "light.l0;Light 0;;on;80 %;80"
+    assert [item.split(";")[0] for item in sent["set_favorites"]["items"]] == lights[:5]  # in the chosen order
+    assert sent["set_favorites"]["items"][1] == "light.l0;Light 0;;on;80 %;80"
     assert sent["set_text_field"] == {"entity": "", "name": ""}
     assert sent["set_players"]["items"] == ["media_player.kitchen;Kitchen"]
-    assert len(sent["set_entities"]["items"]) == 11 and sent["set_entities"]["items"][0] == "switch.coffee;coffee;switch"
     assert sent["set_now_playing"]["title"] == "Song" and 15 <= sent["set_now_playing"]["position"] < 17
 
     # another ESPHome device is ignored
@@ -232,9 +267,24 @@ async def check_bridge(config_dir):
     hass.states.async_set("light.l0", "off", {"friendly_name": "Light 0"})
     hass.states.async_set("light.l1", "off", {"friendly_name": "Light 1"})
     calls = await device.taken(0.3)
-    assert [name for name, _ in calls] == ["set_favorites"] and calls[0][1]["items"][1] == "light.l1;Light 1;;off;aus;0"
+    assert [name for name, _ in calls] == ["set_favorites"] and calls[0][1]["items"][2] == "light.l1;Light 1;;off;aus;0"
     hass.states.async_set("light.l0", "off", {"friendly_name": "Light 0", "irrelevant": 1})
     assert await device.taken(0.3) == []
+
+    # search: everything but the excluded, hidden and diagnostic entities, with states
+    async def find(query):
+        device.fire("search", request="7", query=query)
+        [(action, data)] = await device.taken()
+        assert action == "set_matches" and data["request"] == 7
+        return data["items"]
+
+    assert await find("coff") == ["switch.coffee;coffee;;off;aus;0"]
+    assert await find("secret") == []
+    assert len(await find("light")) == 7
+    entities.async_update_entity("light.l6", hidden_by=er.RegistryEntryHider.USER)
+    entities.async_update_entity("light.l5", entity_category=EntityCategory.DIAGNOSTIC)
+    assert len(await find("light")) == 5
+    await device.taken(1.2)
 
     # opened from the search
     device.fire("active", player="media_player.kitchen", entity="switch.coffee")
@@ -244,7 +294,7 @@ async def check_bridge(config_dir):
     device.fire("active", player="", entity="switch.secret")
     assert await device.taken() == []
 
-    # commands: only for labelled entities and players
+    # commands: not for excluded entities
     device.fire("command", command="toggle", entity="switch.coffee", value="0.000000")
     device.fire("command", command="toggle", entity="switch.secret", value="0.000000")
     await device.taken()
@@ -256,12 +306,41 @@ async def check_bridge(config_dir):
     device.fire("question", text="fail")
     assert await device.taken() == [("set_answer", {"answer": "agent failed", "error": True})]
 
-    # new label on an entity
-    entities.async_update_entity("switch.secret", labels={search})
-    calls = await device.taken(1.2)
-    assert [name for name, _ in calls] == ["set_entities"] and len(calls[0][1]["items"]) == 12, calls
+    # include: types, labels, areas and entities combined with "or"; exclude wins
+    area = ar.async_get(hass).async_create("Attic").id
+    add("sensor.attic", "Attic heat", "20")
+    add("sensor.attic_rssi", "Attic signal", "-60")
+    entities.async_update_entity("sensor.attic", area_id=area)
+    entities.async_update_entity("sensor.attic_rssi", area_id=area, entity_category=EntityCategory.DIAGNOSTIC)
+    entities.async_update_entity("light.l4", labels={favorite, search})
+    visible = {"light.l0", "light.l4", "switch.coffee", "switch.secret", "sensor.attic"}
 
-    # text field on an Apple TV: only with a label, and the text never shows up in an event (the recorder stores them)
+    def found(include, exclude):
+        allowed = EntityFilter(hass, {"include": include, "exclude": exclude})
+        return {entity_id for entity_id in visible | {"sensor.attic_rssi", "light.l6"} if entity_id in allowed}
+
+    for include, exclude, expected in [
+        ({}, {}, visible),
+        ({"target": {"entity_id": []}}, {"domains": []}, visible),
+        ({"domains": ["light"]}, {}, {"light.l0", "light.l4"}),
+        ({"domains": ["light"], "target": {"entity_id": ["switch.secret"]}}, {}, {"light.l0", "light.l4", "switch.secret"}),
+        ({"target": {"label_id": [search], "area_id": [area]}}, {}, {"light.l4", "switch.coffee", "sensor.attic"}),
+        ({"target": {"entity_id": ["light.l6"]}}, {}, {"light.l6"}),  # hidden, but chosen itself
+        ({"domains": ["light"]}, {"target": {"label_id": [search]}}, {"light.l0"}),
+        ({"target": {"entity_id": ["light.l0"]}}, {"domains": ["light"]}, set()),
+        ({}, {"domains": ["light"], "target": {"area_id": [area]}}, {"switch.coffee", "switch.secret"}),
+    ]:
+        assert found(include, exclude) == expected, (include, exclude, found(include, exclude))
+    await device.taken(1.2)
+
+    # a renamed entity stays a favorite, and stays excluded
+    entities.async_update_entity("light.l1", new_entity_id="light.renamed")
+    entities.async_update_entity("switch.secret", new_entity_id="switch.hidden")
+    await device.taken(1.2)
+    assert entry.data["favorites"] == ["light.l3", "light.l0", "light.renamed", "light.l2", "light.l4"]
+    assert entry.data["exclude"] == {"target": {"entity_id": ["switch.hidden"]}}
+
+    # text field on an Apple TV: not if excluded, and the text never shows up in an event (the recorder stores them)
     apple_tv = ConfigEntry(
         domain="apple_tv", data={}, title="Living room TV", version=1, minor_version=1, source="user", unique_id="tv",
         options={}, discovery_keys=MappingProxyType({}), subentries_data=(), state=ConfigEntryState.LOADED,
@@ -271,8 +350,14 @@ async def check_bridge(config_dir):
         "binary_sensor", "apple_tv", "tv", suggested_object_id="tv_keyboard", config_entry=apple_tv,
         translation_key="keyboard_focused",
     ).entity_id
-    tv = entities.async_get_or_create("media_player", "apple_tv", "tv", suggested_object_id="tv", config_entry=apple_tv)
+    entities.async_get_or_create("media_player", "apple_tv", "tv", suggested_object_id="tv", config_entry=apple_tv)
     texts, events = [], []
+
+    def exclude(*domains):
+        data = {**entry.data, "exclude": {"domains": list(domains)}}
+        hass.config_entries.async_update_entry(entry, data=data)
+
+    exclude("binary_sensor", "media_player", "remote")
 
     async def set_keyboard_text(call):
         if call.data["text"] == "fail":
@@ -287,12 +372,18 @@ async def check_bridge(config_dir):
     device.fire("text", entity=keyboard)
     calls = await device.taken()
     assert [name for name, _ in calls] == ["set_text_result"] and calls[0][1]["error"] and texts == [], calls
-    entities.async_update_entity(tv.entity_id, labels={search})
+    exclude()
     remote = entities.async_get_or_create("remote", "apple_tv", "tv", suggested_object_id="tv", config_entry=apple_tv)
     hass.states.async_set(remote.entity_id, "on", {"friendly_name": "Living room"})
     calls = await device.taken(1.2)
     assert ("set_text_field", {"entity": keyboard, "name": "Living room TV"}) in calls
-    assert ("set_tvs", {"items": ["remote.tv;Living room;media_player.tv"]}) in calls, calls
+    assert ("set_tvs", {"items": [f"remote.tv;Living room;media_player.tv;{keyboard}"]}) in calls, calls
+    # one match per Apple TV: the player, or the remote if the player is excluded
+    hass.states.async_set("media_player.tv", "idle", {"friendly_name": "Living room"})
+    assert [item.split(";")[0] for item in await find("living")] == ["media_player.tv"]
+    exclude("media_player")
+    assert [item.split(";")[0] for item in await find("living")] == ["remote.tv"]
+    exclude()
     hass.services.async_register("remote", "send_command", record)
     actions.clear()
     device.fire("command", command="select", entity="remote.tv", value="0.000000")
@@ -326,7 +417,7 @@ async def check_bridge(config_dir):
     hass.states.async_set("light.l0", "off", {"friendly_name": "Light 0"})
     assert await device.taken(0.3) == []
     device.fire("hello", **hello)
-    assert len(await device.taken()) == 5  # without set_tvs
+    assert len(await device.taken()) == 4  # without set_tvs
 
     # 1.x package still active
     hass.services.async_register("script", "cardputer_command", record)
@@ -334,15 +425,39 @@ async def check_bridge(config_dir):
     await device.taken()
     assert issues.async_get_issue(DOMAIN, f"old_package_{entry.entry_id}")
 
-    # other labels: reload, and the hint disappears with the package
+    # other selection: the dialog shows the current one; reload, and the hint disappears with the package
     hass.services.async_remove("script", "cardputer_command")
     form = await flow.async_init(DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id})
-    result = await flow.async_configure(form["flow_id"], {"favorites_label": search, "search_label": search})
+    suggested = {str(key): key.description for key in form["data_schema"].schema if key.description}
+    assert suggested == {"favorites": {"suggested_value": entry.data["favorites"]}}, suggested
+    result = await flow.async_configure(form["flow_id"], {"include": {"domains": ["switch"]}, "exclude": {}})
     assert result["reason"] == "reconfigure_successful", result
     assert await device.taken(0.1) == [("hello", {})]
     assert not issues.async_get_issue(DOMAIN, f"old_package_{entry.entry_id}")
     device.fire("hello", **hello)
-    assert len(dict(await device.taken())["set_favorites"]["items"]) == 2
+    assert dict(await device.taken())["set_favorites"]["items"] == []  # an emptied field is empty
+    assert await find("light") == [] and len(await find("coffee")) == 1
+
+    # from 2.x: the first favorites by name stay, everything is searchable, and the labels stay for going back
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    old = {"device_id": device.id, "favorites_label": favorite, "search_label": search}
+    hass.config_entries.async_update_entry(entry, data=old, title="Cardputer Remote", minor_version=1)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.title == "Cardputer: Favorites & search"
+    assert entry.minor_version == 3 and entry.data.items() >= old.items(), entry
+    assert entry.data["favorites"] == ["light.l0", "light.l2", "light.l3", "light.l4", "light.l5"], entry.data
+    device.fire("hello", **hello)
+    await device.taken()
+    assert len(await find("coffee")) == 1
+    # from the first 3.0 beta: only the title changes, and not one chosen by the user
+    for title, expected in [("Cardputer Remote", "Cardputer: Favoriten & Suche"), ("Mine", "Mine")]:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        data = {**entry.data, "favorites": ["light.l3"]}
+        hass.config.language = "de"
+        hass.config_entries.async_update_entry(entry, title=title, data=data, minor_version=2)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert [name for name, _ in await device.taken()] == ["hello"]  # asks the device again
+        assert entry.title == expected and entry.data == data and entry.minor_version == 3
 
     # removed: silence
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -358,5 +473,6 @@ if __name__ == "__main__":
         (Path(config_dir) / "custom_components").symlink_to(ROOT / "custom_components")
         sys.path.insert(0, config_dir)
         check_entries()
+        check_search()
         asyncio.run(check_bridge(config_dir))
     print("ha_integration: all tests passed")

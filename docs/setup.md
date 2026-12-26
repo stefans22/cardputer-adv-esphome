@@ -35,7 +35,7 @@ Options in `cardputer-remote.yaml` under `substitutions`:
 | `log_level` | `WARN` by default; `INFO` shows commands, `DEBUG` everything (for troubleshooting) |
 | `rewrite_stream_urls` | `"true"` if the device cannot reach Home Assistant's local URL (ADR 0007) |
 
-The labels are chosen in Home Assistant (step 3).
+Favorites and searchable entities are chosen in Home Assistant (step 3).
 
 **First flash over USB**, OTA from the Device Builder afterwards. A sleeping device cannot receive updates: turn on
 the "Stay awake" switch on the device page first (or press a key right before installing).
@@ -54,13 +54,16 @@ the "Stay awake" switch on the device page first (or press a key right before in
    - Settings > Marketplace > Add from link, enter `stefans22/cardputer-adv-esphome` and install it. The Marketplace asks
      for a connection to GitHub.
    - Other releases: ⋮ > Install another version on the page of the repository.
-3. **Set it up:** Settings > Devices & services > Add integration > "Cardputer Remote". Choose the Cardputer and two
-   labels; new labels can be created in the dialog. "Reconfigure" on the integration changes the labels later.
-4. **Labels:** give the favorites label to up to 9 entities (sorted by name, keys `1`–`9`), and the search label to
-   everything that should be searchable (favorites are included, at most 300). The device can only control entities with
-   one of these labels and Music Assistant players.
-5. **Apple TV remote and typing** (optional): set up Home Assistant's Apple TV integration and give one of the Apple TV's
-   entities, e.g. its media player, the search or favorites label.
+3. **Set it up:** Settings > Devices & services > Add integration > "Cardputer Remote". Choose the Cardputer
+   and up to 5 favorites; their order is the order of the keys `1`–`5`. "Reconfigure" on the integration changes
+   everything later. Its entry is called "Cardputer: Favorites & search"; the connection, the voice pipeline and updates
+   of the device belong to the entry of ESPHome.
+4. **Search** (optional): without further settings the search finds all entities except hidden, diagnostic and configuration
+   ones. "Search: only these" and "Search: not these" in the same dialog narrow it down by type (light, switch ...) and by
+   entity, device, area or label. An entity needs to match only one of the entries, and "not these" takes precedence. **The
+   device can control everything it finds**, also locks and garage doors, plus the favorites and all Music Assistant players.
+5. **Apple TV remote and typing** (optional): set up Home Assistant's Apple TV integration. All Apple TVs
+   are available; exclude one as a device under "Search: not these" if its text fields should not open on the Cardputer.
 6. **Voice pipeline:** create a pipeline under Settings > Voice assistants (e.g. Whisper and Piper) and select it in
    the "Assistant" field on the device page. Typed questions go to Home Assistant's default agent.
 
@@ -83,13 +86,23 @@ the "Stay awake" switch on the device page first (or press a key right before in
 - Prereleases: Settings > Devices & services > Marketplace > Cardputer Remote, enable the entity "Pre-release" and turn
   it on. Use the same version for the firmware, e.g. `@v2.2.0-beta.1`.
 
+### From 2.x
+
+Update integration and firmware together; until both are new, Home Assistant shows a hint and the lists stay as they are.
+
+- The first 5 favorites by name are taken over. Change them and their order with "Reconfigure" on the integration.
+- The search finds everything now, no longer only entities with the search label. To keep the old selection, choose that label
+  under "Search: only these". Otherwise the labels are no longer needed.
+
+To go back, install the old version of both; the labels chosen before still apply.
+
 ### From 1.x
 
 1. In `/config/esphome/cardputer-remote.yaml` add the `wifi:` and `api:` blocks and the `remote:` line from the new
    file and keep your `substitutions`, without `favorites_label` and `search_label`.
 2. Delete `/config/packages/cardputer_remote.yaml` and `/config/custom_templates/cardputer.jinja`. Lists and commands
    stop working until step 4.
-3. Install the integration from the Marketplace, restart Home Assistant and set it up with your existing labels.
+3. Install the integration from the Marketplace, restart Home Assistant and set it up.
 4. Turn on "Stay awake" and install the firmware via OTA. Afterwards you can delete `/config/esphome/cardputer/` and
    turn off "Allow the device to perform Home Assistant actions" in the ESPHome integration.
 
@@ -99,7 +112,7 @@ The Cardputer appears in Home Assistant as an infrared transmitter ("Infrared" o
 
 1. Settings > Devices & services > Add integration: choose the one for the brand, e.g. "LG Infrared", "Samsung
    Infrared", "Sony Infrared" or "Philips Infrared", and select the Cardputer as the infrared emitter.
-2. Give the new entities the favorites or search label: the media player for volume and, if the integration has it, the
+2. Choose the new entities as favorites or search for them: the media player for volume and, if the integration has it, the
    "Power" button to turn the television on and off. Other buttons (HDMI 1, Home ...) work the same way.
 
 Keys: see [Usage](usage.md#infrared). There is no receiver, so codes of other remotes cannot be learned.
