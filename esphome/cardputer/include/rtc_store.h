@@ -13,8 +13,7 @@
 
 namespace rtc_store {
 
-// shortcut: 6 KB holds favorites, players and a few dozen searchable entities; a longer search list is not kept
-// and comes from Home Assistant after waking. Raise only if RTC memory allows (8 KB RTC slow memory, shared).
+// Favorites and players need well below 6 KB. Raise only if RTC memory allows (8 KB RTC slow memory, shared).
 static constexpr size_t CAPACITY = 6144;
 static constexpr uint32_t MAGIC = 0xCA7D5EED;
 

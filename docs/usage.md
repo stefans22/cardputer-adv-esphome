@@ -76,12 +76,17 @@ is wrong while on battery, it ends once the voltage has fallen by 30 mV.
 
 ## Favorites
 
+![Favorites as icons](images/icons.png) ![Favorites as a list](images/favorites.png)
+
+Up to three favorites are shown as large icons, four or five as a list. They are chosen in Home Assistant (see
+[Setup](setup.md#3-home-assistant)).
+
 | Key | Action |
 |---|---|
-| `1`–`9`, Enter | open the control view |
+| `1`–`5`, Enter | open the control view |
 | Space | switch the selected favorite: on/off, play/pause, lock, run a scene, script or button |
-| up, down | selection, pages after 5 entries |
-| left, right | coarse −/+ on the selected favorite (light 10 %, heating 0.5 °C, volume 5 %, cover 10 %) |
+| list: up, down; icons: left, right | selection |
+| list: left, right; icons: up, down | coarse −/+ on the selected favorite (light 10 %, heating 0.5 °C, volume 5 %, cover 10 %) |
 
 ## Control view (from favorites or search)
 
@@ -122,8 +127,11 @@ the infrared LED of the Cardputer at the television.
 | right at the end | accept the grey suggestion |
 | left, right | text cursor |
 | up, down | select a match |
-| Enter | open the match in the control view, Space switches it there |
+| Enter | open the match in the control view, Space switches it there. You don't have to wait for the matches: the best one opens as soon as it is there. |
 | Fn + Enter | send the search text to Assist |
+
+Home Assistant searches and sends the 12 best matches; what can be switched comes before sensors. So the search needs a
+connection: right after waking it takes a few seconds until the first matches appear.
 
 Space always types a space here. The characters `;` `,` `.` `/` and `` ` `` are arrows and Esc; search for another part of the name.
 
@@ -156,8 +164,8 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 
 ![Apple TV remote](images/tv.png)
 
-The last tab offers `1` Apple TV and `2` Bluetooth. Nothing starts before you press the digit or Enter. An Apple TV with one
-of the labels also opens its remote from the favorites and the search.
+The last tab offers `1` Apple TV and `2` Bluetooth. Nothing starts before you press the digit or Enter. The media player of an Apple TV also opens
+the remote from the favorites and the search.
 
 | Key | Action |
 |---|---|

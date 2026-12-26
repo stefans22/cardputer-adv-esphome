@@ -15,8 +15,8 @@ esphome:
             std::string snap;
             if (rtc_store::load(snap)) {
               ui::state().restore(snap);
-              ESP_LOGI("sleep", "Restored %u favorites, %u entities from RTC memory",
-                       (unsigned) ui::state().favorites.size(), (unsigned) ui::state().entities.size());
+              ESP_LOGI("sleep", "Restored %u favorites, %u players from RTC memory",
+                       (unsigned) ui::state().favorites.size(), (unsigned) ui::state().players.size());
             }
             float volts;
             bool charging;
@@ -118,8 +118,7 @@ script:
       - lambda: |-
           // keep the lists for waking up, in RTC memory only (no flash writes)
           auto &s = ui::state();
-          std::string snap = s.snapshot(true);
-          if (!rtc_store::fits(snap)) snap = s.snapshot(false);  // search list too long: comes from HA after waking
+          std::string snap = s.snapshot();
           rtc_store::save(snap);
           ESP_LOGI("sleep", "Kept %u bytes of lists in RTC memory", (unsigned) snap.size());
           if (s.charge.last > 0) rtc_store::save_battery(s.charge.last, s.charge.charging);

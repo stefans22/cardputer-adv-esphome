@@ -34,7 +34,7 @@ int main() {
   // State machine
   State s;
   assert(s.layer() == Layer::Fn && s.view == View::Favorites);
-  s.set_favorites({"light.a;A;;on;80 %;80", "light.b;B"});
+  s.set_favorites({"light.a;A;;on;80 %;80", "light.b;B", "light.c;C", "light.d;D"});
   s.handle(decode(k(5, 7), 0));  // '.' = down, Fn is on top
   assert(s.cursor == 1);
   s.handle(decode(k(5, 6), 0));  // ';' = up
@@ -147,9 +147,9 @@ int main() {
   assert(t.favorites.size() == 1 && !t.favorites_from_ha);
   t.set_favorites({"light.a;A", "light.b;B", "light.c;C", "light.d;D", "light.e;E", "light.f;F", "light.g;G",
                    "light.h;H", "light.i;I", "light.j;J"});
-  assert(t.favorites.size() == 9 && t.favorites_from_ha);  // at most 9
+  assert(t.favorites.size() == 5 && t.favorites_from_ha && !t.tiles());  // at most 5
   t.set_favorites({"light.x;X"}, false);
-  assert(t.favorites.size() == 9);
+  assert(t.favorites.size() == 5);
 
   // Space switches the selection; a digit opens, and pressing it twice changes nothing
   t.now_ms = 10000;
@@ -171,9 +171,9 @@ int main() {
   assert(t.take_command(c) && c.command == "step" && c.entity == "light.b" && c.value == 1);
   t.handle(decode(k(5, 3), 0));
   assert(t.take_command(c) && c.value == -1);
-  // cursor crosses the page, not past the list
+  // the cursor stops at the end of the list
   for (int i = 0; i < 20; i++) t.handle(decode(k(5, 7), 0));
-  assert(t.cursor == 8);
+  assert(t.cursor == 4);
   // Enter opens the control view and never switches anything
   t.handle(decode(k(6, 6), 0));
   assert(t.view == View::Control);
@@ -181,17 +181,31 @@ int main() {
   t.now_ms += 1000;
   // In the control view: digits set the value, arrows fine-tune
   t.handle(decode(k(2, 0), 0));  // '4'
-  assert(t.take_command(c) && c.command == "set" && c.entity == "light.i" && c.value == 0.4f);
-  assert(t.view == View::Control && t.cursor == 8);  // no change of favorite
+  assert(t.take_command(c) && c.command == "set" && c.entity == "light.e" && c.value == 0.4f);
+  assert(t.view == View::Control && t.cursor == 4);  // no change of favorite
   t.handle(decode(k(5, 0), 0));  // '0' = 100 %
   assert(t.take_command(c) && c.command == "set" && c.value == 1.0f);
   t.handle(decode(k(6, 3), 0));  // '/'
   assert(t.take_command(c) && c.command == "nudge" && c.value == 1);
   t.handle(decode(k(0, 0), FN));
-  assert(t.view == View::Favorites && t.cursor == 8);  // selection kept
+  assert(t.view == View::Favorites && t.cursor == 4);  // selection kept
   // list gets shorter: cursor follows
   t.set_favorites({"light.a;A", "light.b;B"});
   assert(t.cursor == 1);
+  // up to three as icons side by side: left/right selects, up/down changes the value
+  assert(t.tiles());
+  t.handle(decode(k(5, 3), 0));  // ','
+  assert(t.cursor == 0 && !t.take_command(c));
+  t.handle(decode(k(6, 3), 0));  // '/'
+  assert(t.cursor == 1 && !t.take_command(c));
+  t.handle(decode(k(5, 6), 0));  // ';' = up
+  assert(t.take_command(c) && c.command == "step" && c.entity == "light.b" && c.value == 1 && t.cursor == 1);
+  t.handle(decode(k(5, 7), 0));  // '.' = down
+  assert(t.take_command(c) && c.value == -1 && t.cursor == 1);
+  t.set_favorites({"light.a;A", "light.b;B", "light.c;C"});
+  assert(t.tiles());
+  t.set_favorites({"light.a;A", "light.b;B", "light.c;C", "light.d;D"});
+  assert(!t.tiles());
 
   // Music
   t.set_players({"media_player.kueche;Küche", "media_player.bad;Bad", "media_player.buero;Büro"});
@@ -300,106 +314,114 @@ int main() {
   // ---------- Search ----------
   assert(lower("Küche ÄÖÜ AbC") == "küche äöü abc");
   State w;
-  w.set_entities({"light.wohnzimmer;Wohnzimmer Licht;light", "light.kueche;Küche Decke;light",
-                  "switch.kaffee;Kaffeemaschine;switch", "cover.wohnzimmer;Rollo Wohnzimmer;cover",
-                  "sensor.x;;sensor", ""});
-  assert(w.entities.size() == 5 && w.entities[4].name == "sensor.x");
-  w.handle(decode(k(1, 1), 0));  // 'w' from favorites opens the search
-  assert(w.view == View::Search && w.hits.size() == 2);
-  assert(w.entities[w.hits[0]].entity == "light.wohnzimmer");  // prefix before word start
-  assert(w.entities[w.hits[1]].entity == "cover.wohnzimmer");
+  auto type = [&](uint8_t key, uint8_t mods = 0) { return w.handle(decode(key, mods)); };
+  type(k(1, 1));  // 'w' from favorites opens the search and asks HA
+  assert(w.view == View::Search && w.search == State::Search::Waiting && w.search_requested && w.hits.empty());
+  uint32_t first = w.search_id;
+  type(k(5, 1));  // 'p'
+  type(k(6, 4));  // Backspace
+  assert(w.input == "w" && w.search_id != first);
+  assert(!w.set_matches(first, {"light.old;Old"}) && w.hits.empty());  // answer to an earlier request
+  assert(w.set_matches(w.search_id, {"light.wohnzimmer;Wohnzimmer Licht;;on;80 %;80", "cover.wohnzimmer;Rollo Wohnzimmer", ""}));
+  assert(w.search == State::Search::Done && w.hits.size() == 2 && w.hits[0].text == "80 %");
   assert(w.suggestion == "ohnzimmer Licht");
-  w.handle(decode(k(6, 3), FN));  // Fn + / at the end: accept the suggestion
-  assert(w.input == "Wohnzimmer Licht" && w.caret == w.input.size() && w.suggestion.empty() && w.hits.size() == 1);
-  // substring and umlauts
+  assert(!w.set_matches(w.search_id, {}) && w.hits.size() == 2);  // only one answer per request
+  // cursor keys do not ask again, and the suggestion only shows at the end
+  w.search_requested = false;
+  type(k(5, 3));
+  assert(w.suggestion.empty() && !w.search_requested);
+  type(k(6, 3));
+  assert(w.suggestion == "ohnzimmer Licht");
+  type(k(6, 3), FN);  // at the end: accept the suggestion
+  assert(w.input == "Wohnzimmer Licht" && w.caret == w.input.size() && w.suggestion.empty() && w.search_requested);
+  assert(w.hits.size() == 2);  // the previous matches stay until the answer
+  w.set_matches(w.search_id, {"light.wohnzimmer;Wohnzimmer Licht", "cover.wohnzimmer;Rollo Wohnzimmer"});
+  // umlauts in the suggestion
   w.input = "KÜ";
-  w.caret = 2;
-  w.update_search();
-  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "light.kueche");
-  w.input = "maschine";
-  w.caret = 8;
-  w.update_search();
-  assert(w.hits.size() == 1 && w.suggestion.empty());  // substring: no suggestion
+  w.caret = w.input.size();
+  w.start_search();
+  w.set_matches(w.search_id, {"light.kueche;Küche Decke"});
+  assert(w.suggestion == "che Decke");
+  // more than MAX_MATCHES, and a match in the middle of a name has no suggestion
   w.input = "zimmer";
   w.caret = 6;
-  w.update_search();
-  assert(w.hits.size() == 2);
-  w.input = "kaf";
-  w.caret = 3;
-  w.update_search();
-  assert(w.hits.size() == 1);  // name, not counted twice via the entity_id
-  w.input = "switch";
-  w.caret = 6;
-  w.update_search();
-  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "switch.kaffee");  // via the entity_id
-  w.input = "zimmer";
-  w.caret = 6;
-  w.update_search();
-  w.handle(decode(k(5, 7), FN));  // Fn + . : next match
+  w.start_search();
+  std::vector<std::string> many(20, "light.x;Badezimmer");
+  w.set_matches(w.search_id, many);
+  assert(w.hits.size() == State::MAX_MATCHES && w.suggestion.empty());
+  w.start_search();
+  w.set_matches(w.search_id, {"light.wohnzimmer;Wohnzimmer Licht;;on;80 %;80", "cover.wohnzimmer;Rollo Wohnzimmer;;open;50 %;50"});
+  type(k(5, 7), FN);  // next match
   assert(w.hit_cursor == 1);
-  w.handle(decode(k(6, 6), 0));   // Enter opens the control view
-  assert(w.view == View::Control && w.detail_active && w.active_entity_changed);
-  assert(w.active_entity() == w.entities[w.hits[1]].entity);
+  type(k(6, 6));      // Enter opens the control view, with the state at once
+  assert(w.view == View::Control && w.detail_active && w.active_entity_changed && w.detail.level == 50);
   std::string opened = w.active_entity();
+  assert(opened == "cover.wohnzimmer");
   w.active_entity_changed = false;
   w.now_ms += 1000;
   assert(!w.set_detail("light.anders;X;;on;an;0"));
   assert(w.set_detail(opened + ";Rollo Wohnzimmer;;open;40 %;40") && w.detail.level == 40);
-  w.handle(decode(k(1, 0), 0));   // '2' sets 20 % on the opened entity
+  type(k(1, 0));      // '2' sets 20 % on the opened entity
   assert(w.take_command(c) && c.command == "set" && c.entity == opened && c.value == 0.2f);
-  w.handle(decode(k(0, 0), FN));  // Esc: back to the search, input kept
-  assert(w.view == View::Search && w.input == "zimmer" && !w.detail_active);
+  type(k(0, 0), FN);  // Esc: back to the search, input and matches kept
+  assert(w.view == View::Search && w.input == "zimmer" && w.hits.size() == 2 && !w.detail_active);
   assert(w.active_entity_changed && w.active_entity().empty());
-  // several words, each must match (like HA): "woh li" finds "Wohnzimmer Licht" only
-  w.input = "woh li";
-  w.caret = 6;
-  w.update_search();
-  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "light.wohnzimmer" && w.suggestion.empty());
-  w.input = "zimmer  rollo ";  // order and extra spaces don't matter
-  w.caret = w.input.size();
-  w.update_search();
-  assert(w.hits.size() == 1 && w.entities[w.hits[0]].entity == "cover.wohnzimmer");
-  w.input = "woh xyz";
-  w.caret = 7;
-  w.update_search();
-  assert(w.hits.empty());
-  w.input = "Wohnzimmer L";  // whole input is a name prefix: suggestion still works
-  w.caret = 12;
-  w.update_search();
-  assert(w.suggestion == "icht");
+
+  // Enter before the answer: opens the best match once it is there, unless another key follows
+  type(k(1, 2));      // 'a'
+  assert(!type(k(6, 6)) && w.view == View::Search && w.open_match);
+  w.now_ms = 50000;
+  assert(w.set_matches(w.search_id, {"lock.a;A"}) && w.view == View::Control && w.detail.entity == "lock.a");
+  assert(w.opened_ms == 50000);
+  type(k(0, 0));
+  type(k(1, 2));
+  type(k(6, 6));
+  type(k(6, 4));      // Backspace
+  w.set_matches(w.search_id, {"lock.a;A"});
+  assert(w.view == View::Search);
+  type(k(1, 2));
+  type(k(6, 6));
+  w.home();           // left in the meantime: nothing opens
+  assert(!w.set_matches(w.search_id, {"lock.a;A"}) && w.view == View::Favorites);
+
+  // no answer: a message; Enter or a new connection asks again
+  type(k(1, 2));
+  assert(w.search_timeout() && w.search == State::Search::Failed && w.hits.empty() && !w.search_timeout());
+  w.search_requested = false;
+  type(k(6, 6));
+  assert(w.search == State::Search::Waiting && w.search_requested);
+  w.search_timeout();
+  assert(w.repeat_search() && w.search == State::Search::Waiting);
+  assert(w.set_matches(w.search_id, {}) && w.search == State::Search::Done && !w.repeat_search());
+  assert(!type(k(6, 6)) && w.view == View::Search);  // no match: nothing to open
+  type(k(6, 4));
+  assert(w.input.empty() && w.search == State::Search::Idle);
   w.input = "zimmer";
   w.caret = 6;
-  w.update_search();
 
   // Fn + Enter: search text as a question to Assist
   w.handle(decode(k(6, 6), FN));
   assert(w.view == View::Assist && w.has_question && w.question == "zimmer" && w.input.empty());
 
-  // snapshot for deep sleep: round trip with and without the search list
+  // snapshot for deep sleep: round trip
   {
     State a;
     a.set_favorites({"light.wz;Wohnzimmer;ceiling-light;on;80 %;80", "climate.bad;Bad;;heat;20,8 °C;21.5", "media_player.tv;TV;;on;an;"});
     a.set_players({"media_player.k;Küche", "media_player.b;Bad"});
-    a.set_entities({"light.wz;Wohnzimmer;light", "switch.k;Kaffee;switch"});
     State b;
-    b.restore(a.snapshot(true));
+    b.restore(a.snapshot());
     assert(b.favorites.size() == 3 && b.favorites[2].level == -1 && b.favorites[1].level == 21.5f && b.favorites[1].text == "20,8 °C");
     assert(b.favorites[0].icon == "ceiling-light" && !b.favorites_from_ha);  // HA still has to confirm
     assert(b.players.size() == 2 && b.active_player() == "media_player.k");
-    assert(b.entities.size() == 2 && b.entities[1].domain == "switch");
-    State c;
-    c.restore(a.snapshot(false));
-    assert(c.favorites.size() == 3 && c.entities.empty());
     State d;
     d.restore("");  // empty or broken snapshot: nothing restored, no crash
     assert(d.favorites.empty() && d.players.empty());
-    assert(a.snapshot(true).size() > a.snapshot(false).size());
 
     // RTC block: round trip, corruption and size limit
     std::string out;
     rtc_store::block.magic = 0;
     assert(!rtc_store::load(out));
-    assert(rtc_store::save(a.snapshot(true)) && rtc_store::load(out) && out == a.snapshot(true));
+    assert(rtc_store::save(a.snapshot()) && rtc_store::load(out) && out == a.snapshot());
     rtc_store::block.data[0] ^= 1;  // flipped bit, as after power-on
     assert(!rtc_store::load(out));
     assert(!rtc_store::save(std::string(rtc_store::CAPACITY + 1, 'x')));

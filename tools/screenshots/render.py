@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / ".cache"
 SCALE = 3
-SCREENS = ("favorites", "search", "light-color", "music", "assist-talk", "targets", "tv", "text", "keyboard")
+SCREENS = ("favorites", "icons", "search", "light-color", "music", "assist-talk", "targets", "tv", "text", "keyboard")
 
 
 class Loader(yaml.SafeLoader):
@@ -47,7 +47,7 @@ def font_file(spec):
 
 def load_fonts():
     fonts = yaml.load((ROOT / "esphome/cardputer/packages/ui.yaml").read_text(), Loader=Loader)["font"]
-    order = ["font_small", "font_normal", "font_big", "font_icons"]  # ids 0..3 as in render.cpp
+    order = ["font_small", "font_normal", "font_big", "font_icons", "font_icons_big"]  # ids 0..4 as in render.cpp
     result = []
     for name in order:
         conf = next(f for f in fonts if f["id"] == name)

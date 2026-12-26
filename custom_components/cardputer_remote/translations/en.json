@@ -2,33 +2,68 @@
   "config": {
     "step": {
       "user": {
-        "description": "Choose the Cardputer and the labels. Entities with these labels, and all Music Assistant players, can be seen and controlled from the device. You can create new labels here and assign them to entities later.",
+        "description": "Choose the Cardputer and its favorites. Without further settings the search finds all entities, and all of them can be controlled from the device. Hidden, diagnostic and configuration entities are left out. All Music Assistant players are always available.",
         "data": {
           "device_id": "Cardputer",
-          "favorites_label": "Label for favorites",
-          "search_label": "Label for the search"
+          "favorites": "Favorites"
         },
         "data_description": {
           "device_id": "The ESPHome device with the Cardputer Remote firmware.",
-          "favorites_label": "The first 9 entities by name are on keys 1 to 9.",
-          "search_label": "Up to 300 entities; favorites are included automatically."
+          "favorites": "Up to 5, in the order of the keys 1 to 5. Up to 3 are shown as large icons, more as a list."
+        },
+        "sections": {
+          "include": {
+            "name": "Search: only these",
+            "description": "Leave empty to find everything. Otherwise the search finds whatever matches one of the types or one of the targets.",
+            "data": {
+              "domains": "Types",
+              "target": "Entities, devices, areas and labels"
+            }
+          },
+          "exclude": {
+            "name": "Search: not these",
+            "description": "Takes precedence. Whatever matches one of the types or one of the targets can be neither found nor controlled, unless it is a favorite.",
+            "data": {
+              "domains": "Types",
+              "target": "Entities, devices, areas and labels"
+            }
+          }
         }
       },
       "reconfigure": {
-        "description": "Choose other labels. The device gets the new lists right away.",
+        "description": "The device applies changes right away.",
         "data": {
-          "favorites_label": "Label for favorites",
-          "search_label": "Label for the search"
+          "favorites": "Favorites"
         },
         "data_description": {
-          "favorites_label": "The first 9 entities by name are on keys 1 to 9.",
-          "search_label": "Up to 300 entities; favorites are included automatically."
+          "favorites": "Up to 5, in the order of the keys 1 to 5. Up to 3 are shown as large icons, more as a list."
+        },
+        "sections": {
+          "include": {
+            "name": "Search: only these",
+            "description": "Leave empty to find everything. Otherwise the search finds whatever matches one of the types or one of the targets.",
+            "data": {
+              "domains": "Types",
+              "target": "Entities, devices, areas and labels"
+            }
+          },
+          "exclude": {
+            "name": "Search: not these",
+            "description": "Takes precedence. Whatever matches one of the types or one of the targets can be neither found nor controlled, unless it is a favorite.",
+            "data": {
+              "domains": "Types",
+              "target": "Entities, devices, areas and labels"
+            }
+          }
         }
       }
     },
     "abort": {
       "already_configured": "This device is already set up.",
-      "reconfigure_successful": "The labels were changed."
+      "reconfigure_successful": "The selection was changed."
+    },
+    "error": {
+      "too_many_favorites": "At most 5 favorites."
     }
   },
   "issues": {

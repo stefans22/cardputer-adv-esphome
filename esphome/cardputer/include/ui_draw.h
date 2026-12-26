@@ -18,7 +18,7 @@ using esphome::display::TextAlign;
 using esphome::font::Font;
 
 struct Theme {
-  Font *small, *normal, *big, *icons;
+  Font *small, *normal, *big, *icons, *icons_big;
   Color bar, accent, text, dim;
 };
 
@@ -167,10 +167,14 @@ inline void draw_hints(Display &it, const State &s, const Theme &t) {
   if (layer == Layer::Shift)
     return hints(it, t, {{H::Shift, "A-Z"}, {H::Text, tr("search", "Suche")}, {H::Key, "tab"}, {H::Text, tr("previous tab", "Reiter zurück")}});
   switch (s.view) {
-    case View::Favorites:
+    case View::Favorites: {
+      static constexpr const char *KEYS[] = {"", "1 ok", "1-2 ok", "1-3 ok", "1-4 ok", "1-5 ok"};
+      const char *keys = KEYS[s.favorites.size()];
       if (!s.favorites.empty())
-        hints(it, t, {{H::Key, "1-9 ok"}, open, space, {H::Text, tr("switch", "schalten")}, lr, {H::Text, tr("value", "Wert")}});
+        hints(it, t, {{H::Key, keys}, open, space, {H::Text, tr("switch", "schalten")}, s.tiles() ? ud : lr,
+                      {H::Text, tr("value", "Wert")}});
       break;
+    }
     case View::Control: {
       const Favorite &f = s.detail;
       const H sp{H::Text, space_label(f)}, value{H::Text, tr("value", "Wert")}, rows{H::Text, tr("row", "Zeile")};
@@ -274,32 +278,51 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
   draw_layer(it, s, t, x - 20);
 }
 
+// Up to three favorites side by side, the name in up to two lines
+inline void draw_tiles(Display &it, const State &s, const Theme &t) {
+  const int n = s.favorites.size(), w = it.get_width() / n, h = HINT - TOP - 2;
+  for (int i = 0; i < n; i++) {
+    const auto &f = s.favorites[i];
+    const int x = i * w, cx = x + w / 2;
+    bool sel = i == s.cursor, on = is_active(f.state);
+    Color bg = sel ? t.bar : Color::BLACK;
+    if (sel) it.filled_rectangle(x + 1, TOP - 1, w - 2, h, t.bar);
+    it.printf(x + 5, TOP, t.normal, t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);
+    it.print(cx, TOP + 5, t.icons_big, on ? t.accent : t.dim, TextAlign::TOP_CENTER, icon_for(f).c_str(), bg);
+    auto lines = wrap(it, t.small, f.name, w - 6);
+    if (lines.size() > 2) lines = {lines[0], f.name.substr(lines[0].size() + 1)};
+    int y = TOP + (lines.size() > 1 ? 49 : 56);
+    for (const auto &line : lines) {
+      it.print(cx, y, t.small, sel ? t.text : t.dim, TextAlign::TOP_CENTER, fit(it, t.small, line, w - 6).c_str(), bg);
+      y += 14;
+    }
+    it.print(cx, TOP + 79, t.small, on ? t.text : t.dim, TextAlign::TOP_CENTER, fit(it, t.small, f.text, w - 6).c_str(), bg);
+  }
+}
+
 inline void draw_favorites(Display &it, const State &s, const Theme &t) {
   const int W = it.get_width();
   if (s.favorites.empty()) {
     it.print(W / 2, 55, t.normal, t.dim, TextAlign::CENTER, tr("No favorites", "Keine Favoriten"));
     it.print(W / 2, 80, t.small, t.dim, TextAlign::CENTER,
-             s.favorites_from_ha ? tr("Add the favorites label in HA", "Favoriten-Label in HA vergeben")
+             s.favorites_from_ha ? tr("Choose them in the integration", "In der Integration auswählen")
                                  : tr("Waiting for Home Assistant ...", "Warte auf Home Assistant ..."));
     return;
   }
-  const int rows = State::ROWS;
-  int first = (s.cursor / rows) * rows;
-  for (int i = first; i < first + rows && i < (int) s.favorites.size(); i++) {
+  if (s.tiles()) return draw_tiles(it, s, t);
+  for (int i = 0; i < (int) s.favorites.size(); i++) {
     const auto &f = s.favorites[i];
-    int y = TOP - 1 + (i - first) * LINE;
+    int y = TOP - 1 + i * LINE;
     bool sel = i == s.cursor, on = is_active(f.state);
     Color bg = sel ? t.bar : Color::BLACK;  // anti-aliasing blends with the background
     if (sel) it.filled_rectangle(0, y, W, LINE, t.bar);
     it.printf(4, y, t.normal, t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);  // white like the key
     it.print(18, y + 1, t.icons, on ? t.accent : t.dim, icon_for(f).c_str(), bg);
-    int tw = f.text.empty() ? 0 : text_width(it, t.small, f.text);
-    it.print(W - 4, y + 2, t.small, on ? t.text : t.dim, TextAlign::TOP_RIGHT, f.text.c_str(), bg);
+    std::string text = fit(it, t.small, f.text, W / 2);
+    int tw = text.empty() ? 0 : text_width(it, t.small, text);
+    it.print(W - 4, y + 2, t.small, on ? t.text : t.dim, TextAlign::TOP_RIGHT, text.c_str(), bg);
     it.print(38, y, t.normal, sel ? t.text : t.dim, fit(it, t.normal, f.name, W - 46 - tw).c_str(), bg);
   }
-  if (s.favorites.size() > (size_t) rows)  // page indicator as dots on the right edge
-    for (int p = 0; p * rows < (int) s.favorites.size(); p++)
-      it.filled_circle(W - 2, TOP + 4 + p * 6, 1, p == s.cursor / rows ? t.accent : t.dim);
 }
 
 // Title, progress and volume of a player; volume < 0: unknown
@@ -444,30 +467,29 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
   const int W = it.get_width();
   it.rectangle(4, TOP, W - 8, 22, t.accent);
   input_line(it, t, t.normal, 8, TOP + 3, 16, s, s.suggestion);
-  if (s.entities.empty()) {
-    it.print(W / 2, 75, t.small, t.dim, TextAlign::CENTER, tr("No entities: add the search label in HA", "Keine Entitäten: Such-Label in HA vergeben"));
-    return;
-  }
-  if (s.input.empty()) {
-    it.printf(W / 2, 75, t.small, t.dim, TextAlign::CENTER, tr("%u entities searchable", "%u Entitäten durchsuchbar"), (unsigned) s.entities.size());
+  const char *note = s.input.empty() ? tr("Type a part of the name", "Teil des Namens eintippen")
+                     : s.search == State::Search::Failed ? tr("Home Assistant does not answer", "Home Assistant antwortet nicht")
+                     : !s.hits.empty() ? nullptr
+                     : s.search == State::Search::Waiting ? tr("Searching ...", "Suche ...") : tr("No matches", "Keine Treffer");
+  if (note) {
+    it.print(W / 2, 75, t.small, t.dim, TextAlign::CENTER, note);
     return;
   }
   // Four matches, the selected one stays visible; domain on the right
   const int rows = 4, rl = 18, y0 = TOP + 26;
   int first = s.hit_cursor < (size_t) rows ? 0 : (int) s.hit_cursor - rows + 1;
   for (int i = first; i < first + rows && i < (int) s.hits.size(); i++) {
-    const auto &e = s.entities[s.hits[i]];
+    const auto &e = s.hits[i];
     int y = y0 + (i - first) * rl;
     bool sel = i == (int) s.hit_cursor;
     Color bg = sel ? t.bar : Color::BLACK;
     if (sel) it.filled_rectangle(0, y - 1, W, rl, t.bar);
-    it.print(4, y + 1, t.icons, sel ? t.accent : t.dim, icon_for(Favorite{e.entity, e.name}).c_str(), bg);
-    std::string type = domain_label(e.domain);
+    it.print(4, y + 1, t.icons, sel ? t.accent : t.dim, icon_for(e).c_str(), bg);
+    std::string type = domain_label(domain_of(e.entity));
     it.print(W - 4, y + 2, t.small, t.dim, TextAlign::TOP_RIGHT, type.c_str(), bg);
     int dw = text_width(it, t.small, type);
     it.print(24, y + 1, t.small, sel ? t.text : t.dim, fit(it, t.small, e.name, W - 34 - dw).c_str(), bg);
   }
-  if (s.hits.empty()) it.print(W / 2, y0 + 20, t.small, t.dim, TextAlign::CENTER, tr("No matches", "Keine Treffer"));
 }
 
 // Choice between the Apple TV and the Bluetooth keyboard; nothing starts before Enter or the digit
@@ -477,7 +499,7 @@ inline void draw_targets(Display &it, const State &s, const Theme &t) {
   it.print(24, TOP, t.normal, t.text, tr("Control ...", "Fernsteuern ..."));
   bool field = !s.field_entity.empty(), tv = field || !s.tvs.empty();
   const std::string subs[] = {field ? tr("Text field open: ", "Textfeld offen: ") + s.field_name
-                              : tv ? tr("Remote", "Fernbedienung") : tr("Label an Apple TV in HA", "Apple TV in HA mit Label versehen"),
+                              : tv ? tr("Remote", "Fernbedienung") : tr("Set up an Apple TV in HA", "Apple TV in HA einrichten"),
                               tr("Keyboard · stops the music", "Tastatur · Musik stoppt")};
   for (int i = 0; i < 2; i++) {
     int y = 46 + i * 36;

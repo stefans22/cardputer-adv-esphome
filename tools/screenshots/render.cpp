@@ -9,16 +9,13 @@ using namespace ui;
 int main(int argc, char **argv) {
   std::string screen = argc > 1 ? argv[1] : "favorites";
   if (argc > 2) set_language(argv[2]);
-  esphome::font::Font small{0}, normal{1}, big{2}, icons{3};
-  Theme t{&small, &normal, &big, &icons, Color(0x202830u), Color(0x3D8BFDu), Color(0xFFFFFFu), Color(0x8A939Cu)};
+  esphome::font::Font small{0}, normal{1}, big{2}, icons{3}, icons_big{4};
+  Theme t{&small, &normal, &big, &icons, &icons_big, Color(0x202830u), Color(0x3D8BFDu), Color(0xFFFFFFu), Color(0x8A939Cu)};
   Status st{true, {}, true, 82.0f, -58.0f, true};
   State s;
   s.set_favorites({"light.living_room;Living room;;on;80 %;80", "light.kitchen;Kitchen;;off;off;0",
                    "climate.thermostat;Thermostat;;heat;20.8 °C;21.5", "lock.front_door;Front door;;locked;locked;0",
-                   "cover.blinds;Blinds;;open;40 %;40", "media_player.tv;TV;television;on;on;"});
-  s.set_entities({"light.living_room;Living room;light", "light.living_room_lamp;Living room lamp;light",
-                  "switch.olive_tree_lights;Olive tree lights;switch", "cover.living_room_blinds;Living room blinds;cover",
-                  "light.kitchen;Kitchen;light"});
+                   "cover.blinds;Blinds;;open;40 %;40"});
   s.set_players({"media_player.kitchen;Kitchen speaker", "media_player.office;Office", "media_player.cardputer;Cardputer"});
   NowPlaying np;
   np.state = "playing";
@@ -46,6 +43,12 @@ int main(int argc, char **argv) {
     if (screen == "assist-talk") s.ptt_start();
   } else if (screen == "favorites-shift") {
     s.latched = SHIFT;
+  } else if (starts("icons")) {
+    if (screen == "icons-long")
+      s.set_favorites({"light.a;Living room ceiling lamp;;off;off;0", "sensor.b;Badezimmertemperatur;;x;a very long text state;0"});
+    else
+      s.set_favorites({"light.living_room;Living room;;on;80 %;80", "climate.thermostat;Thermostat;;heat;20.8 °C;21.5",
+                       "lock.front_door;Front door;;locked;locked;0"});
   } else if (starts("light")) {
     open(0);
     if (screen != "light-plain") s.set_detail("light.living_room;Living room;;on;80 %;80;2;2700/16");
@@ -77,12 +80,16 @@ int main(int argc, char **argv) {
     s.open_tab(View::Search);
     s.input = "xyz";
     s.caret = 3;
-    s.update_search();
+    s.start_search();
+    s.set_matches(s.search_id, {});
   } else if (screen == "search") {
     s.open_tab(View::Search);
     s.input = "liv";
     s.caret = 3;
-    s.update_search();
+    s.start_search();
+    s.set_matches(s.search_id, {"light.living_room;Living room;;on;80 %;80", "cover.living_room_blinds;Living room blinds",
+                                "light.living_room_lamp;Living room lamp", "sensor.living_room;Living room temperature",
+                                "switch.olive_tree_lights;Olive tree lights"});
   } else if (screen == "text") {
     s.set_text_field("binary_sensor.apple_tv", "Living room Apple TV");
     s.input = "tiny computers";

@@ -1,6 +1,6 @@
 # 0016 Keyboard layers, and only Space switches
 
-Status: accepted
+Status: accepted, arrow keys in the favorites changed by [0017](0017-search-in-home-assistant.md)
 Date: 2026-12-25
 
 Supersedes [0008](0008-controls.md).

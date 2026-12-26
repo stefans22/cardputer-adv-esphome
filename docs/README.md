@@ -17,6 +17,7 @@
 | – | Media player for podcasts | done, headphones untested |
 | 4 | Typed questions for the conversation agent | done (Assist tab) |
 | 5 | Entity search with autocompletion | done |
+| – | Search in Home Assistant, favorites as icons (ADR 0017) | untested on the device |
 | – | Deep sleep with wake-up on keys | done, sleep current not measured |
 | – | Infrared transmitter for televisions | done |
 | – | Bluetooth keyboard for tablets and phones | done |
@@ -40,5 +41,6 @@
 - [0014 Text fields on TVs](adr/0014-text-fields-on-tvs.md)
 - [0015 Bluetooth keyboard with NimBLE, loaded on demand](adr/0015-bluetooth-keyboard.md)
 - [0016 Keyboard layers, and only Space switches](adr/0016-keyboard-layers.md)
+- [0017 Home Assistant searches, favorites are chosen in the integration](adr/0017-search-in-home-assistant.md)
 
 New ADRs: next number, template [adr/template.md](adr/template.md).

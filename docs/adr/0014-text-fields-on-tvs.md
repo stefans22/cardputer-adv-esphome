@@ -1,6 +1,6 @@
 # 0014 Text fields on TVs
 
-Status: accepted
+Status: accepted, labels changed by [0017](0017-search-in-home-assistant.md)
 Date: 2026-12-25
 
 ## Context

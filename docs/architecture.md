@@ -34,8 +34,9 @@ esphome/                           firmware configuration
 hacs.json                          makes the repository installable through the Marketplace (formerly HACS)
 custom_components/cardputer_remote/  Home Assistant integration (ADR 0012)
   bridge.py                        events from the device, lists and states to the device
+  search.py                        which entities the device may find and control, ranking of the matches
   entries.py                       entries "entity_id;name;icon;state;text;value", meaning of commands per domain
-  config_flow.py                   setup dialog: device and labels
+  config_flow.py                   setup dialog: device, favorites, searchable entities
   brand/                           icon, rendered from docs/images/icon.svg (256 and 512 px)
 docs/                              documentation and ADRs
 ```
@@ -58,8 +59,8 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 - **Languages:** `ui::tr(en, de)` picks the text for the `language` substitution, set once at boot. The same value
   reaches Home Assistant with the hello event and selects the status texts there.
 
-- **Deep sleep:** before sleeping the firmware keeps the lists (favorites with states, players and, if it fits in
-  6 KB, the search list) in RTC memory (`include/rtc_store.h`), stops audio, turns off backlight and LED, powers down the codec and
+- **Deep sleep:** before sleeping the firmware keeps the lists (favorites with states and players, at
+  most 6 KB) in RTC memory (`include/rtc_store.h`), stops audio, turns off backlight and LED, powers down the codec and
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
 
@@ -73,10 +74,11 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 |---|---|---|
 | device → HA | event `esphome.cardputer_hello` | on connect, and every 20 s until favorites arrive: protocol, language, active player and entity |
 | HA → device | action `hello` | asks for a hello event, e.g. after the integration was reloaded |
-| HA → device | action `set_favorites` | up to 9 entries with state, resent on every change |
+| HA → device | action `set_favorites` | up to 5 entries with state, resent on every change |
 | HA → device | action `set_players` | all Music Assistant players |
 | HA → device | action `set_now_playing` | title, position, volume of the player on the display |
-| HA → device | action `set_entities` | searchable entities (search label + favorites) |
+| device → HA | event `esphome.cardputer_search` | search text and request number, after a pause in typing (ADR 0017) |
+| HA → device | action `set_matches` | request number and the 12 best matches, same format as the favorites |
 | HA → device | action `set_detail` | state of the entity in the control view; lights add `;color;kelvin/percent` |
 | device → HA | event `esphome.cardputer_active` | another player is shown, or the control view opened or closed |
 | device → HA | event `esphome.cardputer_command` | toggle, step, nudge, set, color, white, white_step, play_pause, next, previous; keys of the Apple TV remote |

@@ -217,8 +217,6 @@ inline std::string icon_for(const Favorite &f) {
   return utf8(cp);
 }
 
-struct Entity { std::string entity, name, domain; };
-
 // Readable name of a Home Assistant domain in the current language; unknown domains stay as they are
 inline std::string domain_label(const std::string &d) {
   struct Name { const char *domain, *en, *de; };
@@ -248,35 +246,6 @@ inline std::string lower(const std::string &in) {
     }
   }
   return o;
-}
-
-// Rank of one search word, lower is better: 0 name starts with q, 1 a word in the name starts with q,
-// 2 name contains q, 3 entity_id contains q (3+ characters), -1 no match. q must already be lower case.
-inline int word_rank(const Entity &e, const std::string &q) {
-  std::string n = lower(e.name);
-  size_t pos = n.find(q);
-  if (pos == 0) return 0;
-  while (pos != std::string::npos) {
-    char before = n[pos - 1];
-    if (before == ' ' || before == '-' || before == '_' || before == '(') return 1;
-    pos = n.find(q, pos + 1);
-  }
-  if (n.find(q) != std::string::npos) return 2;
-  if (q.size() >= 3 && lower(e.entity).find(q) != std::string::npos) return 3;  // shorter is too vague
-  return -1;
-}
-
-// Like Home Assistant's search: the query is split at spaces and every word must match ("woh li" finds
-// "Wohnzimmer Licht"); the rank is that of the worst-matching word. q must already be lower case.
-inline int match_rank(const Entity &e, const std::string &q) {
-  int worst = -1;
-  for (const auto &word : split(q, ' ')) {
-    if (word.empty()) continue;
-    int r = word_rank(e, word);
-    if (r < 0) return -1;
-    worst = std::max(worst, r);
-  }
-  return worst;
 }
 
 // Decides when the battery is empty. Needs three readings in a row below the threshold (the sensor reports once a
@@ -553,11 +522,17 @@ struct State {
   }
 
   // ---------- Search ----------
-  static constexpr size_t MAX_ENTITIES = 300;
-  std::vector<Entity> entities;
-  std::vector<uint16_t> hits;  // indices into entities, best match first
+  // Home Assistant searches (custom_components/cardputer_remote/search.py) and sends only the best matches
+  static constexpr size_t MAX_MATCHES = 12;
+  enum class Search : uint8_t { Idle, Waiting, Done, Failed };
+  Search search = Search::Idle;
+  uint32_t search_id = 0;         // of the last request; answers to earlier ones are dropped
+  uint32_t search_ms = 0;         // when it was typed
+  bool search_requested = false;  // output: send the input to HA
+  bool open_match = false;        // Enter came before the answer: open the match as soon as it is there
+  std::vector<Favorite> hits;     // best match first; the previous ones stay visible until the answer arrives
   size_t hit_cursor = 0;
-  std::string suggestion;      // rest of the best name matching the input (grey after the cursor)
+  std::string suggestion;         // rest of the best name matching the input (grey after the cursor)
   // ---------- Control view ----------
   static constexpr uint32_t DIGIT_LOCK_MS = 500;
   static constexpr int COLOR_COUNT = 9;
@@ -584,17 +559,49 @@ struct State {
   // Player whose title HA sends: the one in the control view, otherwise the one of the music tab
   std::string shown_player() const { return media_detail() ? detail.entity : active_player(); }
 
-  // One entry "entity_id;name;domain" each, at most MAX_ENTITIES
-  void set_entities(const std::vector<std::string> &items) {
-    entities.clear();
-    for (const auto &i : items) {
-      if (entities.size() >= MAX_ENTITIES) break;
-      auto f = split(i);
-      f.resize(3);
-      if (f[0].empty()) continue;
-      entities.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2].empty() ? domain_of(f[0]) : f[2]});
+  void start_search() {
+    hit_cursor = 0;
+    open_match = false;
+    if (input.empty()) {
+      hits.clear();
+      search = Search::Idle;
+    } else {
+      search_id++;
+      search = Search::Waiting;
+      search_ms = now_ms;
+      search_requested = true;
     }
-    update_search();
+    update_suggestion();
+  }
+
+  // HA is connected (again): an unanswered request has to be sent once more
+  bool repeat_search() {
+    if (view != View::Search || (search != Search::Waiting && search != Search::Failed)) return false;
+    search = Search::Waiting;
+    return true;
+  }
+
+  // Entries as in set_favorites. Set now_ms before, the match may open. Returns true if the screen changes.
+  bool set_matches(uint32_t request, const std::vector<std::string> &items) {
+    if (request != search_id || (search != Search::Waiting && search != Search::Failed)) return false;
+    hits.clear();
+    for (const auto &i : items)
+      if (!i.empty() && hits.size() < MAX_MATCHES) hits.push_back(parse_favorite(i));
+    if (hit_cursor >= hits.size()) hit_cursor = hits.empty() ? 0 : hits.size() - 1;
+    search = Search::Done;
+    update_suggestion();
+    if (open_match && view == View::Search && !talking && !hits.empty()) open_detail(hits[hit_cursor], true);
+    open_match = false;
+    return view == View::Search || view == View::Control || view == View::Tv;
+  }
+
+  bool search_timeout() {
+    if (search != Search::Waiting) return false;
+    search = Search::Failed;
+    open_match = false;
+    hits.clear();
+    suggestion.clear();
+    return view == View::Search;
   }
 
   // State of the entity in the control view
@@ -608,9 +615,8 @@ struct State {
   std::string active_entity() const { return detail_active ? detail.entity : ""; }
 
   // ---------- Snapshot for deep sleep (kept in RTC memory, never in flash) ----------
-  // Favorites, players and, if wanted, the search list in the formats HA sends, sections separated by \x1e,
-  // entries by \x1f.
-  std::string snapshot(bool with_entities) const {
+  // Favorites and players in the formats HA sends, sections separated by \x1e, entries by \x1f.
+  std::string snapshot() const {
     std::string out;
     char level[16];
     for (const auto &f : favorites) {
@@ -619,16 +625,13 @@ struct State {
     }
     out += '\x1e';
     for (const auto &p : players) out += p.entity + ";" + p.name + '\x1f';
-    out += '\x1e';
-    if (with_entities)
-      for (const auto &e : entities) out += e.entity + ";" + e.name + ";" + e.domain + '\x1f';
     return out;
   }
 
   // Lists from a snapshot; HA replaces them as soon as it is connected again
   void restore(const std::string &snap) {
     auto sections = split(snap, '\x1e');
-    sections.resize(3);
+    sections.resize(2);
     auto items = [](const std::string &s) {
       auto v = split(s, '\x1f');
       if (!v.empty() && v.back().empty()) v.pop_back();
@@ -636,32 +639,21 @@ struct State {
     };
     set_favorites(items(sections[0]), false);
     set_players(items(sections[1]));
-    if (!sections[2].empty()) set_entities(items(sections[2]));
   }
 
-  void update_search() {
-    hits.clear();
+  // Suggest the rest of the best name only if it starts with the whole input
+  void update_suggestion() {
     suggestion.clear();
-    hit_cursor = 0;
-    if (input.empty()) return;
-    std::string q = lower(input);
-    std::vector<std::pair<int, uint16_t>> ranked;
-    for (size_t i = 0; i < entities.size(); i++) {
-      int r = match_rank(entities[i], q);
-      if (r >= 0) ranked.push_back({r, (uint16_t) i});
-    }
-    std::stable_sort(ranked.begin(), ranked.end(), [this](const auto &a, const auto &b) {
-      return a.first != b.first ? a.first < b.first : lower(entities[a.second].name) < lower(entities[b.second].name);
-    });
-    for (const auto &r : ranked) hits.push_back(r.second);
-    // suggest the rest of the best name only if it starts with the whole input
-    if (!hits.empty() && caret == input.size() && lower(entities[hits[0]].name).rfind(q, 0) == 0)
-      suggestion = entities[hits[0]].name.substr(input.size());
+    if (input.empty() || hits.empty() || caret != input.size()) return;
+    const std::string &name = hits[0].name;
+    if (lower(name).rfind(lower(input), 0) == 0) suggestion = name.substr(input.size());
   }
 
-  static constexpr size_t MAX_FAVORITES = 9;
+  static constexpr size_t MAX_FAVORITES = 5;  // fit on one page
+  // Up to three favorites are shown as large icons side by side: there left/right selects and up/down changes the value
+  bool tiles() const { return !favorites.empty() && favorites.size() <= 3; }
 
-  // HA sends the list sorted by name. from_ha=false: fallback from favorites.yaml.
+  // In the order chosen in HA. from_ha=false: fallback from favorites.yaml.
   void set_favorites(const std::vector<std::string> &items, bool from_ha = true) {
     if (!from_ha && favorites_from_ha) return;
     favorites.clear();
@@ -771,6 +763,9 @@ struct State {
     if (view == View::Assist) assist_draft = input;
     if (view == View::Text) text_draft = text_unsent && !field_entity.empty() ? input : "";
     view = v;
+    search = Search::Idle;
+    hits.clear();
+    suggestion.clear();
     input = v == View::Assist ? assist_draft : v == View::Text ? text_draft : "";
     caret = input.size();
     history_pos = -1;
@@ -806,10 +801,12 @@ struct State {
         case '`': in.key = Key::Escape; break;
       }
     }
+    open_match = false;
     std::string before = input;
     size_t caret_before = caret;
     bool redraw = has_input() ? handle_input(in) : handle_list(in);
-    if (view == View::Search && (input != before || caret != caret_before)) update_search();
+    if (view == View::Search && input != before) start_search();
+    else if (view == View::Search && caret != caret_before) update_suggestion();
     if (view == View::Text && input != before) {
       text_unsent = true;
       text_status = TextStatus::None;
@@ -856,11 +853,15 @@ struct State {
   bool handle_favorites(const Input &in) {
     const Favorite *f = selected();
     switch (in.key) {
-      case Key::Up: move(-1); return true;
-      case Key::Down: move(1); return true;
-      case Key::Left: case Key::Right:
-        if (f) send("step", f->entity, in.key == Key::Right ? 1 : -1);
+      case Key::Up: case Key::Down: case Key::Left: case Key::Right: {
+        bool vertical = in.key == Key::Up || in.key == Key::Down;
+        if (vertical != tiles()) {
+          move(in.key == Key::Down || in.key == Key::Right ? 1 : -1);
+          return true;
+        }
+        if (f) send("step", f->entity, in.key == Key::Up || in.key == Key::Right ? 1 : -1);
         return false;  // the screen changes once HA sends the new state
+      }
       case Key::Enter:
         if (!f) return false;
         open_detail(*f, false);
@@ -1042,9 +1043,14 @@ struct State {
           return true;
         }
         if (view == View::Search) {  // open the selected match in the control view
-          if (hits.empty()) return false;
-          const Entity &e = entities[hits[hit_cursor]];
-          open_detail(Favorite{e.entity, e.name, "", "", "..."}, true);
+          if (search == Search::Waiting) open_match = true;
+          if (search == Search::Failed) {
+            search = Search::Waiting;
+            search_requested = true;
+            return true;
+          }
+          if (search != Search::Done || hits.empty()) return false;
+          open_detail(hits[hit_cursor], true);
           return true;
         }
         ask(input);
@@ -1070,7 +1076,7 @@ struct State {
       case Key::Right:
         if (caret >= input.size()) {  // at the end: accept the suggestion
           if (view != View::Search || suggestion.empty()) return false;
-          input = entities[hits[0]].name;  // with the name's spelling
+          input = hits[0].name;  // with the name's spelling
           caret = input.size();
           return true;
         }
