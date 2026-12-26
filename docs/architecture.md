@@ -85,7 +85,7 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 | device → HA | event `esphome.cardputer_question` | typed question for `conversation.process` |
 | HA → device | action `set_answer` | answer or error; without one the device gives up after 60 s |
 | HA → device | infrared entity | raw timings from a brand integration, sent by the infrared LED (ADR 0013) |
-| HA → device | action `set_tvs` | Apple TVs: remote entity, name, media player |
+| HA → device | action `set_tvs` | Apple TVs: remote entity, name, media player, text field sensor |
 | HA → device | action `set_text_field` | text field open on a TV (entity and name, empty = none) |
 | device → HA | event `esphome.cardputer_text` | text for that field is ready; the event does not contain it (ADR 0014) |
 | HA → device | action `take_text` | returns the text as its response |

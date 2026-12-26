@@ -23,8 +23,8 @@ enum Mod : uint8_t { FN = 1, SHIFT = 2, CTRL = 4, OPT = 8, ALT = 16 };
 enum class Key : uint8_t { None, Char, Enter, Tab, Backspace, Delete, Escape, Up, Down, Left, Right, Modifier };
 // Keyboard layers as printed on the keys (ADR 0016). Every view puts Fn or Abc on top, modifiers bring up the others.
 enum class Layer : uint8_t { Fn, Abc, Shift, Ctrl, Opt, Alt };
-// Targets: choice between the Apple TV (Tv, or Text while a text field is open there) and the Bluetooth keyboard
-enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Targets, Tv, Text };
+// Keyboard: starts the Bluetooth keyboard. Tv: control view of an Apple TV. Text: for a text field that is open there
+enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Keyboard, Tv, Text };
 // Push-to-talk phases
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 // Bluetooth keyboard, same order as ble_keyboard::Status
@@ -107,7 +107,7 @@ inline const char *view_name(View v) {
     case View::Music: return "Music";
     case View::Search: return "Search";
     case View::Assist: return "Assist";
-    case View::Targets: return "Targets";
+    case View::Keyboard: return "Keyboard";
     case View::Tv: return "TV";
     case View::Text: return "Text";
   }
@@ -127,7 +127,7 @@ struct Favorite {
   float white = 0;  // the same as percent of the light's range
 };
 struct Player { std::string entity, name; };
-struct Tv { std::string remote, name, player; };  // Apple TV: remote entity, name, media player
+struct Tv { std::string remote, name, player, field; };  // Apple TV: remote entity, name, media player, text field
 struct NowPlaying {
   std::string state, title, artist, album;
   float position = 0, duration = 0, volume = 0;  // seconds, seconds, 0..1
@@ -192,7 +192,7 @@ constexpr IconCode ICONS[] = {
     {"play", 0xF040A}, {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
     {"volume-high", 0xF057E}, {"chevron-left", 0xF0141}, {"chevron-right", 0xF0142},
     {"microphone", 0xF036C}, {"robot-outline", 0xF167A}, {"alert-circle-outline", 0xF05D6}, {"magnify", 0xF0349},
-    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF},
+    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF}, {"keyboard", 0xF030C},
 };
 
 inline uint32_t icon_code(const std::string &name) {
@@ -472,9 +472,13 @@ struct State {
       if (entity.empty() && !text_unsent) open_tab(text_back);
       return;
     }
-    bool list = view == View::Favorites || (view == View::Music && !player_list) || view == View::Targets || view == View::Tv;
+    bool list = view == View::Favorites || (view == View::Music && !player_list) || view == View::Keyboard ||
+                (view == View::Tv && field_on_tv());
     if (!entity.empty() && list && (voice == Voice::Idle || voice == Voice::Error)) open_text();
   }
+
+  // The open text field belongs to the Apple TV in the remote
+  bool field_on_tv() const { return !field_entity.empty() && tv < tvs.size() && tvs[tv].field == field_entity; }
 
   std::string take_text() {
     std::string t;
@@ -495,23 +499,22 @@ struct State {
   bool keyboard_requested = false;    // output: start it
 
   // ---------- Apple TV remote ----------
-  uint8_t target = 0;             // selected in the Targets view: 0 Apple TV, 1 Bluetooth
   std::vector<Tv> tvs;
   size_t tv = 0;                  // the one the keys go to
-  View tv_back = View::Targets;   // where it was opened: Targets, Favorites or Search
+  View tv_back = View::Favorites;  // where it was opened: Favorites or Search
 
-  // "remote entity;name;media player" each
+  // "remote entity;name;media player;text field sensor" each
   void set_tvs(const std::vector<std::string> &items) {
     std::string old = tv < tvs.size() ? tvs[tv].remote : "";
     tvs.clear();
-    tv = 0;
+    tv = SIZE_MAX;
     for (const auto &i : items) {
       auto f = split(i);
-      f.resize(3);
+      f.resize(4);
       if (f[0] == old) tv = tvs.size();
-      if (!f[0].empty()) tvs.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2]});
+      if (!f[0].empty()) tvs.push_back({f[0], f[1].empty() ? f[0] : f[1], f[2], f[3]});
     }
-    if (tvs.empty() && view == View::Tv) home();
+    if (tv >= tvs.size() && view == View::Tv) home();
   }
 
   // Key while the pairing code is entered. Returns true when it is complete and confirmed with Enter.
@@ -720,22 +723,24 @@ struct State {
 
   // Tabs in tab bar order; the control view belongs to where it was opened
   int tab_index() const {
-    switch (view == View::Tv ? tv_back : view) {
+    View v = view == View::Text ? text_back : view;
+    switch (v == View::Tv ? tv_back : v) {
       case View::Control: return from_search ? 1 : 0;
       case View::Search: return 1;
       case View::Assist: return 2;
       case View::Music: return 3;
-      case View::Targets: case View::Text: return 4;
+      case View::Keyboard: return 4;
       default: return 0;
     }
   }
 
   void open_detail(const Favorite &f, bool search) {
     for (size_t i = 0; i < tvs.size(); i++) {
-      if (tvs[i].player != f.entity) continue;
-      tv = i;  // an Apple TV: its remote says more than the player
+      if (tvs[i].player != f.entity && tvs[i].remote != f.entity) continue;
+      tv = i;  // an Apple TV: its control view is the remote, or the text input while a text field is open
       tv_back = search ? View::Search : View::Favorites;
       view = View::Tv;
+      if (field_on_tv()) open_text();
       return;
     }
     detail = f;
@@ -772,13 +777,11 @@ struct State {
     player_list = false;
     text_unsent = v == View::Text && !input.empty();
     text_status = TextStatus::None;
-    if (v == View::Targets) target = tvs.empty() && field_entity.empty() ? 1 : 0;
   }
 
   // Text field on the TV; afterwards back to where it opened
   void open_text() {
-    text_back = view == View::Favorites || view == View::Music || tvs.empty() ? view : View::Tv;
-    if (view != View::Tv) tv_back = View::Targets;
+    text_back = view;
     open_tab(View::Text);
   }
 
@@ -788,7 +791,7 @@ struct State {
     // Ctrl, Alt and Opt belong to the Bluetooth keyboard; here such a combination must not switch anything
     if (talking || (in.mods & (CTRL | ALT | OPT))) return false;
     if (in.key == Key::Tab) {  // next tab, with Shift the previous one
-      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Targets};
+      static constexpr View order[] = {View::Favorites, View::Search, View::Assist, View::Music, View::Keyboard};
       open_tab(order[(tab_index() + (in.mods & SHIFT ? 4 : 1)) % 5]);
       return true;
     }
@@ -836,7 +839,7 @@ struct State {
   bool handle_list(const Input &in) {
     bool letter = in.key == Key::Char && ((in.ch >= 'a' && in.ch <= 'z') || (in.ch >= 'A' && in.ch <= 'Z'));
     if (letter && !player_list) {
-      if (view == View::Tv && !field_entity.empty()) open_text();
+      if (view == View::Tv && field_on_tv()) open_text();
       else open_tab(View::Search);
       input.insert(caret++, 1, in.ch);
       return true;
@@ -844,7 +847,7 @@ struct State {
     switch (view) {
       case View::Control: return handle_control(in);
       case View::Music: return handle_music(in);
-      case View::Targets: return handle_targets(in);
+      case View::Keyboard: return handle_keyboard_tab(in);
       case View::Tv: return handle_tv(in);
       default: return handle_favorites(in);
     }
@@ -918,34 +921,12 @@ struct State {
     return true;
   }
 
-  bool handle_targets(const Input &in) {
+  bool handle_keyboard_tab(const Input &in) {
     switch (in.key) {
-      case Key::Up: target = 0; return true;
-      case Key::Down: target = 1; return true;
       case Key::Escape: case Key::Backspace: case Key::Delete: home(); return true;
-      case Key::Enter: return start_target();
-      case Key::Char:
-        if (in.ch != '1' && in.ch != '2') return false;
-        target = in.ch - '1';
-        start_target();
-        return true;
+      case Key::Enter: keyboard_requested = true; return false;  // drawn once Bluetooth has started
       default: return false;
     }
-  }
-
-  bool start_target() {
-    if (target == 1) {
-      keyboard_requested = true;
-      return false;  // drawn once Bluetooth has started
-    }
-    if (!field_entity.empty()) {
-      open_text();
-      return true;
-    }
-    if (tvs.empty()) return false;
-    tv_back = View::Targets;
-    view = View::Tv;
-    return true;
   }
 
   // Every key goes to the Apple TV; Enter confirms there. Esc leaves the view, nothing on the TV changes.
@@ -964,10 +945,6 @@ struct State {
         return true;
       case Key::Char:
         if (in.ch == ' ') cmd = "play_pause";
-        if ((in.ch == '[' || in.ch == ']') && tvs.size() > 1) {
-          tv = (tv + (in.ch == ']' ? 1 : tvs.size() - 1)) % tvs.size();
-          return true;
-        }
         break;
       default: break;
     }

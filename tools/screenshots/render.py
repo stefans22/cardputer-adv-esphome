@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / ".cache"
 SCALE = 3
-SCREENS = ("favorites", "icons", "search", "light-color", "music", "assist-talk", "targets", "tv", "text", "keyboard")
+SCREENS = ("favorites", "icons", "search", "light-color", "music", "assist-talk", "keyboard-tab", "tv", "text", "keyboard")
 
 
 class Loader(yaml.SafeLoader):

@@ -212,14 +212,11 @@ inline void draw_hints(Display &it, const State &s, const Theme &t) {
         hints(it, t, {ok, {H::Text, tr("ask", "fragen")}, {H::Fn, "fn"}, {H::Text, tr("arrows, esc", "Pfeile, esc")}, {H::Opt, "opt"},
                       {H::Text, tr("talk", "sprechen")}});
       break;
-    case View::Targets:
-      hints(it, t, {{H::Key, "1 2 ok"}, {H::Text, tr("start", "starten")}, ud, {H::Text, tr("select", "wählen")}, esc, back});
+    case View::Keyboard:
+      hints(it, t, {ok, {H::Text, tr("start", "starten")}, esc, back});
       break;
     case View::Tv:
-      if (s.tvs.size() > 1)
-        hints(it, t, {{H::Fn, "del"}, back, space, {H::Text, "Pause"}, {H::Key, "[ ]"}, {H::Text, "TV"}, esc, {H::Text, tr("leave", "Ende")}});
-      else
-        hints(it, t, {{H::Fn, "del"}, back, space, {H::Text, tr("play/pause", "Pause")}, esc, {H::Text, tr("leave", "verlassen")}});
+      hints(it, t, {{H::Fn, "del"}, back, space, {H::Text, tr("play/pause", "Pause")}, esc, {H::Text, tr("leave", "verlassen")}});
       break;
     case View::Text:
       if (layer == Layer::Fn)
@@ -242,19 +239,18 @@ inline void draw_layer(Display &it, const State &s, const Theme &t, int x) {
   it.print(x - 15, 2, t.small, l.fg, TextAlign::TOP_CENTER, l.name, l.bg);
 }
 
-// Tabs on the left (Favorites, Search, Assist, Music, Apple TV and Bluetooth); layer, Wi-Fi, battery, time on the right
+// Tabs on the left (Favorites, Search, Assist, Music, Keyboard); layer, Wi-Fi, battery, time on the right
 inline void draw_status_bar(Display &it, const State &s, const Theme &t, const Status &st) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
-  static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A, 0xF0EC5};
+  static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A, 0xF030C};
   int active = s.bluetooth_typing() ? 4 : s.tab_index();
   for (int i = 0; i < 5; i++) {
     int tx = 2 + i * 18;
     bool talk = i == 2 && s.voice == Voice::Listening;  // the Assist tab turns green while listening, like Opt
     Color bg = talk ? KEY_OPT : (i == active ? t.accent : t.bar);
     if (talk || i == active) it.filled_rectangle(tx, 1, 16, 16, bg);
-    bool field = i == 4 && !s.field_entity.empty();  // a text field is open on a TV
-    Color fg = i == active || talk ? Color::BLACK : field ? t.accent : t.dim;
+    Color fg = i == active || talk ? Color::BLACK : t.dim;
     it.print(tx, 1, t.icons, fg, utf8(icons[i]).c_str(), bg);
   }
   int x = W - 4;
@@ -278,15 +274,15 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
   draw_layer(it, s, t, x - 20);
 }
 
-// Up to three favorites side by side, the name in up to two lines
+// Up to three favorites side by side with equal gaps, the name in up to two lines
 inline void draw_tiles(Display &it, const State &s, const Theme &t) {
-  const int n = s.favorites.size(), w = it.get_width() / n, h = HINT - TOP - 2;
+  const int n = s.favorites.size(), w = n == 1 ? 160 : n == 2 ? 100 : 78, h = HINT - TOP - 2;
   for (int i = 0; i < n; i++) {
     const auto &f = s.favorites[i];
-    const int x = i * w, cx = x + w / 2;
+    const int x = (it.get_width() - n * w) * (i + 1) / (n + 1) + i * w, cx = x + w / 2;
     bool sel = i == s.cursor, on = is_active(f.state);
     Color bg = sel ? t.bar : Color::BLACK;
-    if (sel) it.filled_rectangle(x + 1, TOP - 1, w - 2, h, t.bar);
+    if (sel) it.filled_rectangle(x, TOP - 1, w, h, t.bar);
     it.printf(x + 5, TOP, t.normal, t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);
     it.print(cx, TOP + 5, t.icons_big, on ? t.accent : t.dim, TextAlign::TOP_CENTER, icon_for(f).c_str(), bg);
     auto lines = wrap(it, t.small, f.name, w - 6);
@@ -492,25 +488,13 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
   }
 }
 
-// Choice between the Apple TV and the Bluetooth keyboard; nothing starts before Enter or the digit
-inline void draw_targets(Display &it, const State &s, const Theme &t) {
+// Start of the Bluetooth keyboard
+inline void draw_keyboard_tab(Display &it, const Theme &t) {
   const int W = it.get_width();
-  it.print(4, TOP + 1, t.icons, t.accent, utf8(0xF0EC5).c_str());
-  it.print(24, TOP, t.normal, t.text, tr("Control ...", "Fernsteuern ..."));
-  bool field = !s.field_entity.empty(), tv = field || !s.tvs.empty();
-  const std::string subs[] = {field ? tr("Text field open: ", "Textfeld offen: ") + s.field_name
-                              : tv ? tr("Remote", "Fernbedienung") : tr("Set up an Apple TV in HA", "Apple TV in HA einrichten"),
-                              tr("Keyboard · stops the music", "Tastatur · Musik stoppt")};
-  for (int i = 0; i < 2; i++) {
-    int y = 46 + i * 36;
-    bool sel = i == s.target;
-    Color bg = sel ? t.bar : Color::BLACK;
-    if (sel) it.filled_rectangle(0, y, W, 35, t.bar);
-    it.printf(4, y + 1, t.normal, i == 0 && !tv ? t.dim : t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);
-    it.print(18, y + 3, t.icons, sel ? t.accent : t.dim, utf8(i == 0 ? 0xF0502 : 0xF00AF).c_str(), bg);
-    it.print(38, y + 1, t.normal, sel ? t.text : t.dim, i == 0 ? "Apple TV" : "Bluetooth", bg);
-    it.print(38, y + 19, t.small, t.dim, fit(it, t.small, subs[i], W - 42).c_str(), bg);
-  }
+  it.print(W / 2, TOP + 4, t.icons_big, t.accent, TextAlign::TOP_CENTER, utf8(0xF030C).c_str());
+  it.print(W / 2, TOP + 47, t.normal, t.text, TextAlign::TOP_CENTER, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
+  it.print(W / 2, TOP + 69, t.small, t.dim, TextAlign::TOP_CENTER, tr("for tablet, phone, computer", "für Tablet, Handy, Computer"));
+  it.print(W / 2, TOP + 83, t.small, t.dim, TextAlign::TOP_CENTER, tr("Stops playback on this device", "Stoppt die Wiedergabe auf diesem Gerät"));
 }
 
 // Remote for an Apple TV
@@ -518,9 +502,7 @@ inline void draw_tv(Display &it, const State &s, const Theme &t) {
   const int W = it.get_width(), cx = W / 2, cy = 80;
   if (s.tv >= s.tvs.size()) return;
   it.print(4, TOP + 1, t.icons, t.accent, utf8(0xF0502).c_str());
-  it.print(24, TOP, t.normal, t.text, fit(it, t.normal, s.tvs[s.tv].name, W - 60).c_str());
-  if (s.tvs.size() > 1)
-    it.printf(W - 4, TOP + 2, t.small, t.dim, TextAlign::TOP_RIGHT, "%d/%d", (int) s.tv + 1, (int) s.tvs.size());
+  it.print(24, TOP, t.normal, t.text, fit(it, t.normal, s.tvs[s.tv].name, W - 28).c_str());
   auto button = [&](char d, int x, int y) {
     it.filled_rectangle(x - 16, y - 10, 32, 20, t.bar);
     arrow(it, d, x - 3, y - 7, KEY_FN);
@@ -587,7 +569,7 @@ inline void draw(Display &it, State &s, const Theme &t, const Status &st, uint32
     case View::Music: draw_music(it, s, t, now_ms); break;
     case View::Assist: draw_assist(it, s, t); break;
     case View::Search: draw_search(it, s, t); break;
-    case View::Targets: draw_targets(it, s, t); break;
+    case View::Keyboard: draw_keyboard_tab(it, t); break;
     case View::Tv: draw_tv(it, s, t); break;
     case View::Text: draw_text(it, s, t); break;
   }

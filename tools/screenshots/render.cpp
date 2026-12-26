@@ -44,7 +44,11 @@ int main(int argc, char **argv) {
   } else if (screen == "favorites-shift") {
     s.latched = SHIFT;
   } else if (starts("icons")) {
-    if (screen == "icons-long")
+    if (screen == "icons-one")
+      s.set_favorites({"light.living_room;Living room;;on;80 %;80"});
+    else if (screen == "icons-two")
+      s.set_favorites({"light.living_room;Living room;;on;80 %;80", "lock.front_door;Front door;;locked;locked;0"});
+    else if (screen == "icons-long")
       s.set_favorites({"light.a;Living room ceiling lamp;;off;off;0", "sensor.b;Badezimmertemperatur;;x;a very long text state;0"});
     else
       s.set_favorites({"light.living_room;Living room;;on;80 %;80", "climate.thermostat;Thermostat;;heat;20.8 °C;21.5",
@@ -64,11 +68,10 @@ int main(int argc, char **argv) {
   } else if (screen == "players") {
     s.open_tab(View::Music);
     s.handle({Key::Enter});
-  } else if (screen == "targets") {
-    s.open_tab(View::Targets);
+  } else if (screen == "keyboard-tab") {
+    s.open_tab(View::Keyboard);
   } else if (starts("tv")) {
-    if (screen == "tv-two") s.set_tvs({"remote.tv;Living room;", "remote.bed;Bedroom;"});
-    s.open_tab(View::Targets);
+    s.set_favorites({"media_player.apple_tv;Living room"});
     s.handle({Key::Enter});
   } else if (screen == "text-fn") {
     s.set_text_field("binary_sensor.apple_tv", "Living room");

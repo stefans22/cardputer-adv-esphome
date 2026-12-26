@@ -3,8 +3,8 @@
 Status: accepted
 Date: 2026-12-26
 
-Replaces the labels of [0012](0012-home-assistant-integration.md) and [0014](0014-text-fields-on-tvs.md), and adds an exception to the arrow keys of
-[0016](0016-keyboard-layers.md).
+Replaces the labels of [0012](0012-home-assistant-integration.md) and [0014](0014-text-fields-on-tvs.md), and the last tab of
+[0016](0016-keyboard-layers.md), with an exception to its arrow keys.
 
 ## Context
 The device kept a list of searchable entities and searched it itself. Without PSRAM that ended at 300 entities (about 45 KB),
@@ -27,11 +27,13 @@ second label and were sorted by name; their order could not be chosen.
 - **Up to 5 favorites** are chosen and ordered in the dialog, stored by entity ID and updated when an entity is renamed.
 - **Up to three favorites are large icons** side by side. There left/right selects and up/down changes the value, because
   that is how they are arranged. Four or five are the list, with the keys of ADR 0016.
+- **An Apple TV is an entity like any other.** Its control view is the remote, or the text input while a text field is open on
+  it. The search lists it once, as its media player. The last tab only starts the Bluetooth keyboard again.
 - **Protocol number 3**, because the device's search needs the new integration.
 - **From 2.x:** the first 5 favorites by name are taken over, the search label is not. Only the minor version of the config entry
   changes and the labels stay in it, so the old integration still works after going back.
 
 ## Consequences
-The search needs a connection, so it does not work in the first seconds after waking. Search texts are events and end up in
+The remote of an Apple TV that is no favorite is reached through the search. The search needs a connection, so it does not work in the first seconds after waking. Search texts are events and end up in
 Home Assistant's database for as long as the recorder keeps them. An open text field on any Apple TV that is not
 excluded switches the view. The list no longer takes memory on the device, and nothing is written to flash.

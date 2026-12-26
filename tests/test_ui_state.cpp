@@ -40,12 +40,12 @@ int main() {
   s.handle(decode(k(5, 6), 0));  // ';' = up
   s.handle(decode(k(5, 6), 0));
   assert(s.cursor == 0);         // not below 0
-  // Tab cycles: Favorites -> Search -> Assist -> Music -> Targets -> Favorites, with Shift backwards
-  for (View v : {View::Search, View::Assist, View::Music, View::Targets, View::Favorites}) {
+  // Tab cycles: Favorites -> Search -> Assist -> Music -> Keyboard -> Favorites, with Shift backwards
+  for (View v : {View::Search, View::Assist, View::Music, View::Keyboard, View::Favorites}) {
     s.handle(decode(k(0, 1), 0));
     assert(s.view == v && s.layer() == (v == View::Assist ? Layer::Abc : Layer::Fn));
   }
-  for (View v : {View::Targets, View::Music, View::Assist, View::Search, View::Favorites}) {
+  for (View v : {View::Keyboard, View::Music, View::Assist, View::Search, View::Favorites}) {
     s.handle(decode(k(0, 1), SHIFT));
     assert(s.view == v);
   }
@@ -545,19 +545,20 @@ int main() {
     t.handle({Key::Enter});
     t.set_text_result("no");
     assert(t.text_status == State::TextStatus::Failed && t.text_unsent);
-    t.handle({Key::Tab});
-    assert(t.view == View::Favorites && t.input.empty());
+    t.handle({Key::Tab});  // the next tab after the one it opened from
+    assert(t.view == View::Search && t.input.empty());
+    t.home();
     t.set_text_field("binary_sensor.tv", "TV");  // sent again after a reconnect: does not open once more
     assert(t.view == View::Favorites);
-    t.open_tab(View::Targets);                   // back to the field: the text is still there
-    assert(t.target == 0);
-    t.handle({Key::Enter});
-    assert(t.view == View::Text && t.input == "x" && t.text_unsent);
+    t.set_favorites({"media_player.tv;TV"});
+    t.set_tvs({"remote.tv;TV;media_player.tv;binary_sensor.tv"});
+    t.handle({Key::Enter});                      // the Apple TV leads back to the field: the text is still there
+    assert(t.view == View::Text && t.input == "x" && t.text_unsent && t.tab_index() == 0);
     t.home();
     t.set_text_field("", "");                    // closed: forgotten, it may be a password
     assert(t.text_draft.empty());
 
-    // never interrupts typing, talking or the control view; reachable with Tab
+    // never interrupts typing, talking or the control view
     State u;
     u.open_tab(View::Search);
     type(u, "li");
@@ -578,23 +579,20 @@ int main() {
   {
     State r;
     r.set_favorites({"light.a;A", "media_player.tv;TV"});
-    r.open_tab(View::Targets);
-    assert(r.target == 1 && !(r.target = 0) && !r.handle({Key::Enter}) && r.view == View::Targets);  // no TV
-    r.set_tvs({"remote.tv;Living room;media_player.tv", "remote.bed;Bedroom;"});
-    r.open_tab(View::Targets);
-    r.handle({Key::Char, '1'});
-    assert(r.view == View::Tv && r.tab_index() == 4 && r.layer() == Layer::Fn);
+    r.set_tvs({"remote.tv;Living room;media_player.tv;binary_sensor.tv", "remote.bed;Bedroom;;binary_sensor.bed"});
+    r.handle({Key::Char, '2'});  // like any other entity
+    assert(r.view == View::Tv && r.tv == 0 && r.tab_index() == 0 && r.layer() == Layer::Fn && !r.has_command);
     struct { uint8_t key; const char *cmd; } keys[] = {{k(5, 6), "up"}, {k(5, 7), "down"}, {k(5, 3), "left"}, {k(6, 3), "right"},
                                                        {k(6, 6), "select"}, {k(6, 4), "menu"}, {k(6, 7), "play_pause"}};
     for (auto &i : keys) {
       r.handle(decode(i.key, 0));
       assert(r.take_command(c) && c.command == i.cmd && c.entity == "remote.tv");
     }
-    r.handle({Key::Char, ']'});
-    r.handle({Key::Enter});
-    assert(r.take_command(c) && c.entity == "remote.bed");
-    r.set_tvs({"remote.a;A;", "remote.bed;Bedroom;", "remote.tv;Living room;media_player.tv"});
-    assert(r.tv == 1);  // the selected one stays
+    r.set_tvs({"remote.a;A", "remote.bed;Bedroom;;binary_sensor.bed", "remote.tv;Living room;media_player.tv;binary_sensor.tv"});
+    assert(r.view == View::Tv && r.tv == 2);  // the open one stays
+    r.set_text_field("binary_sensor.bed", "Bedroom");  // a field on another Apple TV does not take over the remote
+    assert(r.view == View::Tv);
+    r.set_text_field("", "");
     // a text field opens and closes: text input and back to the remote
     r.set_text_field("binary_sensor.tv", "TV");
     assert(r.view == View::Text);
@@ -607,28 +605,31 @@ int main() {
     assert(r.view == View::Text && r.input == "q" && r.text_unsent);
     r.handle({Key::Escape});
     r.handle({Key::Escape});
-    assert(r.view == View::Targets);
+    assert(r.view == View::Favorites && r.cursor == 1);
     r.set_text_field("", "");
     // from the music view back to the music view
     r.open_tab(View::Music);
     r.set_text_field("binary_sensor.tv", "TV");
     r.set_text_field("", "");
     assert(r.view == View::Music);
-    // the Apple TV among the favorites opens the remote
-    r.home();
-    r.handle({Key::Char, '2'});
-    assert(r.view == View::Tv && r.tv == 2 && r.tab_index() == 0 && !r.has_command);
+    // from the search, here by its remote entity: Esc leads back there
+    r.open_tab(View::Search);
+    r.handle({Key::Char, 'b'});
+    r.set_matches(r.search_id, {"remote.bed;Bedroom"});
+    r.handle({Key::Enter});
+    assert(r.view == View::Tv && r.tv == 1 && r.tab_index() == 1);
     r.handle({Key::Escape});
-    assert(r.view == View::Favorites && r.cursor == 1);
-    r.handle({Key::Char, '2'});
-    r.set_tvs({});
+    assert(r.view == View::Search && r.input == "b" && r.hits.size() == 1);
+    // the open Apple TV disappears
+    r.handle({Key::Enter});
+    r.set_tvs({"remote.a;A"});
     assert(r.view == View::Favorites);
   }
 
   // Tab passes the Bluetooth keyboard without starting it
   State b;
   b.handle({Key::Tab, 0, false, SHIFT});
-  assert(b.view == View::Targets && b.target == 1 && !b.keyboard_requested);
+  assert(b.view == View::Keyboard && !b.keyboard_requested);
   b.handle({Key::Enter});
   assert(b.keyboard_requested);
   // pairing code: six digits, then Enter

@@ -376,7 +376,13 @@ async def check_bridge(config_dir):
     hass.states.async_set(remote.entity_id, "on", {"friendly_name": "Living room"})
     calls = await device.taken(1.2)
     assert ("set_text_field", {"entity": keyboard, "name": "Living room TV"}) in calls
-    assert ("set_tvs", {"items": ["remote.tv;Living room;media_player.tv"]}) in calls, calls
+    assert ("set_tvs", {"items": [f"remote.tv;Living room;media_player.tv;{keyboard}"]}) in calls, calls
+    # one match per Apple TV: the player, or the remote if the player is excluded
+    hass.states.async_set("media_player.tv", "idle", {"friendly_name": "Living room"})
+    assert [item.split(";")[0] for item in await find("living")] == ["media_player.tv"]
+    exclude("media_player")
+    assert [item.split(";")[0] for item in await find("living")] == ["remote.tv"]
+    exclude()
     hass.services.async_register("remote", "send_command", record)
     actions.clear()
     device.fire("command", command="select", entity="remote.tv", value="0.000000")

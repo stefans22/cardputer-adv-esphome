@@ -7,7 +7,7 @@ Music Assistant.
   temperature, volume or position
 - **Search:** all entities of Home Assistant or a selection, with autocompletion; opens the control view
 - **Assist:** push-to-talk on the Opt key and a text input for the conversation agent, sharing one history
-- **Apple TV:** remote control, and typing into text fields
+- **Apple TV:** a remote as its control view, and typing into text fields
 - **Music:** control every Music Assistant player; the Cardputer itself is a player too (podcasts)
 - **Infrared:** transmitter for Home Assistant's infrared integrations, e.g. to control a television
 - **Bluetooth keyboard:** turns it into a keyboard for tablets and phones

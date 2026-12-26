@@ -126,7 +126,9 @@ class Bridge:
             return  # the device asks again after its hello
         # The device drops answers to anything but its last request
         allowed = EntityFilter(self.hass, self.entry.data)
-        states = (state for state in self.hass.states.async_all() if state.entity_id in allowed)
+        # The player of an Apple TV already opens the remote
+        duplicates = {remote.entity_id for player, _, remote in self._tvs() if player in allowed}
+        states = (s for s in self.hass.states.async_all() if s.entity_id in allowed and s.entity_id not in duplicates)
         matches = search(states, event.data["query"], MAX_MATCHES)
         items = [format_entry(state, self.language) for state in matches]
         await self._send("set_matches", {"request": int(event.data["request"]), "items": items})
@@ -204,7 +206,7 @@ class Bridge:
         await self._send_favorites()
         players = [join(s.entity_id, s.name) for s in self._states(self._players())]
         await self._send_changed("set_players", {"items": players})
-        tvs = [join(s.entity_id, s.name, player) for player, s in self._tvs()]
+        tvs = [join(s.entity_id, s.name, player, field) for player, field, s in self._tvs()]
         await self._send_changed("set_tvs", {"items": tvs}, optional=True)
         await self._send_text_field()
 
@@ -314,12 +316,15 @@ class Bridge:
         allowed = {e.config_entry_id for e in entries if e.entity_id in favorites or e.entity_id in searchable}
         return [e for e in entries if e.config_entry_id in allowed]
 
-    def _tvs(self) -> list[tuple[str, State]]:
-        """Media player and state of the remote of these Apple TVs."""
+    def _tvs(self) -> list[tuple[str, str, State]]:
+        """Media player, sensor for an open text field and state of the remote of these Apple TVs."""
         entries = self._apple_tv_entries()
         players = {e.config_entry_id: e.entity_id for e in entries if e.domain == "media_player"}
         remotes = {e.entity_id: e.config_entry_id for e in entries if e.domain == "remote"}
-        return [(players.get(remotes[s.entity_id], ""), s) for s in self._states(remotes)]
+        fields = {config_entry_id: entity_id for entity_id, config_entry_id in self._keyboards().items()}
+        return [
+            (players.get(remotes[s.entity_id], ""), fields.get(remotes[s.entity_id], ""), s) for s in self._states(remotes)
+        ]
 
     def _is_allowed(self, entity_id: str) -> bool:
         """The device may only see and control favorites, searchable entities, players and Apple TVs."""
@@ -327,7 +332,7 @@ class Bridge:
             entity_id in self._favorites()
             or entity_id in EntityFilter(self.hass, self.entry.data)
             or entity_id in self._players()
-            or any(state.entity_id == entity_id for _, state in self._tvs())
+            or any(state.entity_id == entity_id for _, _, state in self._tvs())
         )
 
     def _states(self, entity_ids: Iterable[str]) -> list[State]:

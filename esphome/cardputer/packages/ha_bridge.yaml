@@ -84,7 +84,7 @@ api:
             s.voice = error ? ui::Voice::Error : ui::Voice::Idle;
             id(screen).update();
 
-    # Apple TVs for the remote, one entry "remote entity;name;media player" each
+    # Apple TVs for the remote, one entry "remote entity;name;media player;text field sensor" each
     - action: set_tvs
       variables:
         items: string[]

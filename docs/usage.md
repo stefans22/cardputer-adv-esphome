@@ -29,7 +29,7 @@ Five tabs sit on the left of the status bar as icons. **Tab** goes to the next o
 | Search | magnifier | fn |
 | Assist | robot, green while listening | abc |
 | Music | note | fn |
-| Apple TV and Bluetooth | remote, blue while a text field is open on an Apple TV | fn, abc for typing |
+| Keyboard (Bluetooth) | keyboard | fn, abc for typing |
 
 ## Everywhere
 
@@ -164,24 +164,24 @@ answers (white), at most 8 entries. Every question stands on its own; there is n
 
 ![Apple TV remote](images/tv.png)
 
-The last tab offers `1` Apple TV and `2` Bluetooth. Nothing starts before you press the digit or Enter. The media player of an Apple TV also opens
-the remote from the favorites and the search.
+An Apple TV is an entity like any other: open it from the favorites or the search, and its control view is this remote. In the
+search it appears once, as its media player.
 
 | Key | Action |
 |---|---|
 | arrows, Enter | move and select on the Apple TV |
 | Backspace | back ("Menu") |
 | Space | play/pause |
-| `[` `]` | another Apple TV, if there are several |
+| a letter | opens the text field again, if there is one |
 | Esc | leave the remote |
 
 ### Text fields
 
 ![Text](images/text.png)
 
-When a text field opens on the Apple TV, the remote, the favorites and the music view switch to this view, and back again
-when it closes. Everywhere else only the icon of the last tab turns blue. If there is unsent text, the view stays open
-until Esc.
+When a text field opens on an Apple TV, the favorites, the music view, the keyboard tab and the remote of this Apple TV switch
+to this view, and back again when it closes. All other views stay as they are; opening the Apple TV then leads to the text
+field as well. If there is unsent text, the view stays open until Esc.
 
 | Key | Action |
 |---|---|
@@ -196,10 +196,10 @@ but neither the device log nor Home Assistant's database gets it.
 
 ![Bluetooth keyboard](images/keyboard.png)
 
-For tablets, phones and computers without Home Assistant. `2` in the last tab stops playback and starts
-Bluetooth, **G0** ends it and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
+For tablets, phones and computers without Home Assistant. Enter in the last tab stops playback on the device and
+starts Bluetooth, **G0** ends it and frees the memory again. Meanwhile there is no push-to-talk and no playback; Home Assistant stays connected.
 
-**Pairing (once per device):** press `2` in the last tab, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
+**Pairing (once per device):** press Enter in the last tab, choose "Cardputer Remote" in the Bluetooth settings of the other device, then
 type the code it shows on the Cardputer and press Enter, within 30 seconds. Up to three devices are remembered; a fourth replaces the oldest. Afterwards they
 reconnect on their own when the keyboard is on. Only one can be connected: to change, turn off Bluetooth on the other one.
 If a device no longer connects, remove the keyboard there and pair it again.
