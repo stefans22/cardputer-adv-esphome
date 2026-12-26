@@ -357,11 +357,13 @@ class Bridge:
         self._unwatch = async_track_state_change_event(self.hass, watched, self._on_state_changed)
 
     @callback
-    def _set_issue(self, name: str, active: bool, translation_key: str) -> None:
-        issue_id = f"{name}_{self.entry.entry_id}"
+    def _set_issue(self, issue: str, active: bool, translation_key: str) -> None:
+        issue_id = f"{issue}_{self.entry.entry_id}"
         if not active:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
+        device = dr.async_get(self.hass).async_get(self.entry.data[CONF_DEVICE_ID])
+        name = (device and (device.name_by_user or device.name)) or "Cardputer"
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -370,5 +372,5 @@ class Bridge:
             severity=ir.IssueSeverity.WARNING,
             learn_more_url="https://github.com/stefans22/cardputer-adv-esphome/blob/main/docs/setup.md#5-updating",
             translation_key=translation_key,
-            translation_placeholders={"name": self.entry.title},
+            translation_placeholders={"name": name},
         )

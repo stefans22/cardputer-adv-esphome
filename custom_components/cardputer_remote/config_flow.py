@@ -8,7 +8,6 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_DEVICE_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import section
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     DeviceSelector,
     DeviceSelectorConfig,
@@ -22,7 +21,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.translation import async_get_translations
 
-from .const import CONF_DOMAINS, CONF_EXCLUDE, CONF_FAVORITES, CONF_INCLUDE, CONF_TARGET, DOMAIN, MAX_FAVORITES
+from .const import CONF_DOMAINS, CONF_EXCLUDE, CONF_FAVORITES, CONF_INCLUDE, CONF_TARGET, DOMAIN, MAX_FAVORITES, TITLES
 
 
 async def _fields(hass: HomeAssistant, current: dict[str, Any]) -> dict[vol.Marker, Any]:
@@ -48,7 +47,7 @@ def _errors(user_input: dict[str, Any]) -> dict[str, str]:
 
 class CardputerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -57,8 +56,7 @@ class CardputerConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(device_id)
             self._abort_if_unique_id_configured()
             if not (errors := _errors(user_input)):
-                device = dr.async_get(self.hass).async_get(device_id)
-                title = (device and (device.name_by_user or device.name)) or "Cardputer Remote"
+                title = TITLES.get(self.hass.config.language, TITLES["en"])
                 return self.async_create_entry(title=title, data=user_input)
         device_selector = DeviceSelector(DeviceSelectorConfig(filter={"integration": "esphome"}))
         schema = vol.Schema({vol.Required(CONF_DEVICE_ID): device_selector, **await _fields(self.hass, user_input or {})})

@@ -12,4 +12,7 @@ CONF_TARGET = "target"
 # both when old firmware and new integration (or the other way round) no longer understand each other.
 PROTOCOL = 3
 
+# Title of the entry, so that it is not called the same as the ESPHome entry of the device
+TITLES = {"en": "Cardputer: Favorites & search", "de": "Cardputer: Favoriten & Suche"}
+
 MAX_FAVORITES = 5  # as in the firmware (include/ui_state.h)

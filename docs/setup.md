@@ -55,7 +55,9 @@ the "Stay awake" switch on the device page first (or press a key right before in
      for a connection to GitHub.
    - Other releases: ⋮ > Install another version on the page of the repository.
 3. **Set it up:** Settings > Devices & services > Add integration > "Cardputer Remote". Choose the Cardputer
-   and up to 5 favorites; their order is the order of the keys `1`–`5`. "Reconfigure" on the integration changes everything later.
+   and up to 5 favorites; their order is the order of the keys `1`–`5`. "Reconfigure" on the integration changes
+   everything later. Its entry is called "Cardputer: Favorites & search"; the connection, the voice pipeline and updates
+   of the device belong to the entry of ESPHome.
 4. **Search** (optional): without further settings the search finds all entities except hidden, diagnostic and configuration
    ones. "Search: only these" and "Search: not these" in the same dialog narrow it down by type (light, switch ...) and by
    entity, device, area or label. An entity needs to match only one of the entries, and "not these" takes precedence. **The

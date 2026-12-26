@@ -228,7 +228,7 @@ async def check_bridge(config_dir):
     user_input["favorites"] = lights[:5]
     user_input["exclude"] = {"target": {"entity_id": ["switch.secret"]}}
     result = await flow.async_configure(form["flow_id"], user_input)
-    assert result["type"] == "create_entry" and result["title"] == "Cardputer Remote", result
+    assert result["type"] == "create_entry" and result["title"] == "Cardputer: Favorites & search", result
     entry = result["result"]
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
@@ -242,6 +242,7 @@ async def check_bridge(config_dir):
         device.fire("hello", **data)
         assert await device.taken() == []
         assert issues.async_get_issue(DOMAIN, f"firmware_{entry.entry_id}").translation_key == key
+    assert issues.async_get_issue(DOMAIN, f"firmware_{entry.entry_id}").translation_placeholders == {"name": "Cardputer Remote"}
 
     device.fire("search", request="1", query="light")
     assert await device.taken() == []
@@ -440,13 +441,23 @@ async def check_bridge(config_dir):
     # from 2.x: the first favorites by name stay, everything is searchable, and the labels stay for going back
     assert await hass.config_entries.async_unload(entry.entry_id)
     old = {"device_id": device.id, "favorites_label": favorite, "search_label": search}
-    hass.config_entries.async_update_entry(entry, data=old, minor_version=1)
+    hass.config_entries.async_update_entry(entry, data=old, title="Cardputer Remote", minor_version=1)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.minor_version == 2 and entry.data.items() >= old.items(), entry
+    assert entry.title == "Cardputer: Favorites & search"
+    assert entry.minor_version == 3 and entry.data.items() >= old.items(), entry
     assert entry.data["favorites"] == ["light.l0", "light.l2", "light.l3", "light.l4", "light.l5"], entry.data
     device.fire("hello", **hello)
     await device.taken()
     assert len(await find("coffee")) == 1
+    # from the first 3.0 beta: only the title changes, and not one chosen by the user
+    for title, expected in [("Cardputer Remote", "Cardputer: Favoriten & Suche"), ("Mine", "Mine")]:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        data = {**entry.data, "favorites": ["light.l3"]}
+        hass.config.language = "de"
+        hass.config_entries.async_update_entry(entry, title=title, data=data, minor_version=2)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert [name for name, _ in await device.taken()] == ["hello"]  # asks the device again
+        assert entry.title == expected and entry.data == data and entry.minor_version == 3
 
     # removed: silence
     assert await hass.config_entries.async_unload(entry.entry_id)
