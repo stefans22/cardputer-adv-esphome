@@ -461,8 +461,8 @@ inline void draw_assist(Display &it, State &s, const Theme &t) {
 
 inline void draw_search(Display &it, const State &s, const Theme &t) {
   const int W = it.get_width();
-  it.rectangle(4, TOP, W - 8, 22, t.accent);
-  input_line(it, t, t.normal, 8, TOP + 3, 16, s, s.suggestion);
+  input_line(it, t, t.normal, 4, TOP, 16, s, s.suggestion);
+  it.horizontal_line(0, TOP + 21, W, t.bar);  // as in Assist
   const char *note = s.input.empty() ? tr("Type a part of the name", "Teil des Namens eintippen")
                      : s.search == State::Search::Failed ? tr("Home Assistant does not answer", "Home Assistant antwortet nicht")
                      : !s.hits.empty() ? nullptr
