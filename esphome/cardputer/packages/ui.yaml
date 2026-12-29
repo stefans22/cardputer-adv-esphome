@@ -103,6 +103,7 @@ font:
       - "\U000F0EC5"  # remote-tv
       - "\U000F00AF"  # bluetooth
       - "\U000F030C"  # keyboard
+      - "\U000F1A46"  # home-off
   # The same icons for up to three favorites; costs flash, not RAM
   - id: font_icons_big
     file:

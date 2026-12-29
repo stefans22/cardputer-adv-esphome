@@ -640,6 +640,25 @@ int main() {
   b.code_key({Key::Backspace});
   assert(b.keyboard_code == "04137" && !b.code_key({Key::Enter}));
 
+  // Link to Home Assistant: the states count as current only once HA has sent them
+  State l;
+  l.restore("light.a;A;;on;80 %;80\x1f\x1e");
+  assert(l.favorites.size() == 1 && l.link == Link::Offline);
+  assert(!l.set_connected(false));
+  l.set_favorites({"light.a;A;;on;80 %;80"});  // before the connection was noticed
+  assert(l.link == Link::Offline);
+  assert(l.set_connected(true) && l.link == Link::Updating);
+  assert(!l.set_connected(true));
+  l.set_favorites({"light.a;A;;off;off;0"});
+  assert(l.link == Link::Ready && !l.set_connected(true) && l.link == Link::Ready);
+  l.reconnected();  // the old connection was not noticed as lost
+  assert(l.link == Link::Updating);
+  l.set_favorites({});  // no favorites chosen is an answer as well
+  assert(l.link == Link::Ready);
+  assert(l.set_connected(false) && l.link == Link::Offline);
+  l.reconnected();  // the next poll has to notice the new connection
+  assert(l.link == Link::Offline);
+
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");
   assert(domain_label("cover") == "Cover" && domain_label("weather") == "weather");

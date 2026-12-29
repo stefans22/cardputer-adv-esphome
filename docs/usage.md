@@ -19,6 +19,21 @@ Every view puts the layer on top that it needs: abc in Assist, text fields and t
 else. **Fn** and **Aa** (Shift) bring up their layer by hand: hold the key, or tap it once for the next key. A second tap or five
 seconds without a key end that.
 
+## Connection to Home Assistant
+
+The house in the status bar, left of the Wi-Fi bars, shows whether the states on the display are current:
+
+| House | Meaning |
+|---|---|
+| white | connected, all states are current |
+| amber | connected, Home Assistant is still sending the current states |
+| red, crossed out | not connected |
+
+After waking up, the favorites appear at once with their states from before the sleep. Until Home Assistant has confirmed
+them, the states are amber as well. If it stays amber, the integration is missing or does not match the firmware
+([setup](setup.md)). A connection that breaks without notice (e.g. Home Assistant loses power) can take
+a few minutes to show; lost Wi-Fi shows at once.
+
 ## Tabs
 
 Five tabs sit on the left of the status bar as icons. **Tab** goes to the next one, **Aa + Tab** to the previous one.

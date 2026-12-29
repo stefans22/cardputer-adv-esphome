@@ -64,6 +64,10 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
   the motion sensor via I²C, holds the backlight pin low and arms wake-up on GPIO11 (keyboard interrupt, 3.3 kΩ
   pull-up on the board) and G0. Waking is a reboot; Home Assistant resends everything after the hello event.
 
+- **Connection to Home Assistant:** `ha_bridge.yaml` polls whether a client has subscribed to states, which only Home
+  Assistant does, and then says hello. `ui::Link` is Updating until `set_favorites` arrives, because the lists from RTC memory
+  may be out of date; the status bar shows it, and unconfirmed states are amber.
+
 - **Bluetooth keyboard:** starting it stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
   sleep and OTA updates unload both. In between, `ui.yaml` ignores keys and `bluetooth_keyboard.yaml` turns every press
   and release into HID reports. The media player refuses to play meanwhile. Wi-Fi stays connected (ADR 0015).

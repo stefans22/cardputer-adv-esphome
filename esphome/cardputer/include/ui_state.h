@@ -29,6 +29,8 @@ enum class View : uint8_t { Favorites, Control, Music, Search, Assist, Keyboard,
 enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 // Bluetooth keyboard, same order as ble_keyboard::Status
 enum class Keyboard : uint8_t { Off, Waiting, Passkey, Connected, Failed };
+// Link to Home Assistant. Updating: connected, but the states shown are still the ones from before
+enum class Link : uint8_t { Offline, Updating, Ready };
 
 struct Input {
   Key key = Key::None;
@@ -192,7 +194,7 @@ constexpr IconCode ICONS[] = {
     {"play", 0xF040A}, {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
     {"volume-high", 0xF057E}, {"chevron-left", 0xF0141}, {"chevron-right", 0xF0142},
     {"microphone", 0xF036C}, {"robot-outline", 0xF167A}, {"alert-circle-outline", 0xF05D6}, {"magnify", 0xF0349},
-    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF}, {"keyboard", 0xF030C},
+    {"remote-tv", 0xF0EC5}, {"bluetooth", 0xF00AF}, {"keyboard", 0xF030C}, {"home-off", 0xF1A46},
 };
 
 inline uint32_t icon_code(const std::string &name) {
@@ -401,6 +403,20 @@ struct State {
   }
 
   ChargeDetector charge;
+
+  // Until Home Assistant has sent the favorites, the states on the display may be out of date (snapshot, lost connection)
+  Link link = Link::Offline;
+  // Polled. Returns true if the screen changes.
+  bool set_connected(bool connected) {
+    if (connected == (link != Link::Offline)) return false;
+    link = connected ? Link::Updating : Link::Offline;
+    return true;
+  }
+  // HA has connected again before the old connection was noticed as lost
+  void reconnected() {
+    if (link == Link::Ready) link = Link::Updating;
+  }
+
   std::vector<Favorite> favorites;
   bool favorites_from_ha = false;
   std::vector<Player> players;
@@ -665,6 +681,7 @@ struct State {
       if (!i.empty()) favorites.push_back(parse_favorite(i));
     }
     favorites_from_ha = from_ha;
+    if (from_ha && link == Link::Updating) link = Link::Ready;  // not if Offline: the next poll has to say hello first
     if (cursor >= favorites.size()) cursor = favorites.empty() ? 0 : favorites.size() - 1;
   }
 

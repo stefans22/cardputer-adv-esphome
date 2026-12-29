@@ -39,6 +39,7 @@ static constexpr int HINT = 120;           // line with the keys that work right
 // The normal characters are black there and white on the black display.
 static const Color KEY_FN(0xFF4B3A), KEY_SHIFT(0x2F68A4), KEY_SHIFT_TEXT(0x6AA5E8), KEY_OPT(0x30CC96), KEY_GREY(0xC8CCD0);
 static const Color TRACK(0x46505A);  // empty part of a bar on a selected row
+static const Color STALE(0xFFB020);  // states that Home Assistant has not confirmed yet
 
 // Palette of the control view; the integration has the matching hues (COLOR_HUES in entries.py)
 static constexpr uint32_t COLORS[State::COLOR_COUNT] = {0xFF4040, 0xFF8A30, 0xFFD23A, 0x7ADB4A, 0x35D6A0,
@@ -49,6 +50,9 @@ inline int text_width(Display &it, Font *f, const std::string &t) {
   it.get_text_bounds(0, 0, t.c_str(), f, TextAlign::TOP_LEFT, &x, &y, &w, &h);
   return w;
 }
+
+// Color of a state: amber while it may be out of date
+inline Color state_color(const State &s, Color fresh) { return s.link == Link::Ready ? fresh : STALE; }
 
 // Shorten text until it fits max_w pixels without cutting UTF-8 characters
 inline std::string fit(Display &it, Font *f, const std::string &t, int max_w) {
@@ -239,7 +243,7 @@ inline void draw_layer(Display &it, const State &s, const Theme &t, int x) {
   it.print(x - 15, 2, t.small, l.fg, TextAlign::TOP_CENTER, l.name, l.bg);
 }
 
-// Tabs on the left (Favorites, Search, Assist, Music, Keyboard); layer, Wi-Fi, battery, time on the right
+// Tabs on the left (Favorites, Search, Assist, Music, Keyboard); layer, Home Assistant, Wi-Fi, battery, time on the right
 inline void draw_status_bar(Display &it, const State &s, const Theme &t, const Status &st) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
@@ -271,7 +275,10 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
     bool lit = st.online && st.rssi > -85 + 12 * i;
     it.filled_rectangle(x - 14 + 5 * i, 15 - h, 3, h, lit ? t.text : t.dim);
   }
-  draw_layer(it, s, t, x - 20);
+  // Home Assistant: white = connected, amber = states are being updated, red and crossed out = not connected
+  const bool offline = s.link == Link::Offline;
+  it.print(x - 35, 1, t.icons, offline ? KEY_FN : state_color(s, t.text), utf8(offline ? 0xF1A46 : 0xF02DC).c_str(), t.bar);
+  draw_layer(it, s, t, x - 38);
 }
 
 // Up to three favorites side by side with equal gaps, the name in up to two lines
@@ -292,7 +299,7 @@ inline void draw_tiles(Display &it, const State &s, const Theme &t) {
       it.print(cx, y, t.small, sel ? t.text : t.dim, TextAlign::TOP_CENTER, fit(it, t.small, line, w - 6).c_str(), bg);
       y += 14;
     }
-    it.print(cx, TOP + 79, t.small, on ? t.text : t.dim, TextAlign::TOP_CENTER, fit(it, t.small, f.text, w - 6).c_str(), bg);
+    it.print(cx, TOP + 79, t.small, state_color(s, on ? t.text : t.dim), TextAlign::TOP_CENTER, fit(it, t.small, f.text, w - 6).c_str(), bg);
   }
 }
 
@@ -316,7 +323,7 @@ inline void draw_favorites(Display &it, const State &s, const Theme &t) {
     it.print(18, y + 1, t.icons, on ? t.accent : t.dim, icon_for(f).c_str(), bg);
     std::string text = fit(it, t.small, f.text, W / 2);
     int tw = text.empty() ? 0 : text_width(it, t.small, text);
-    it.print(W - 4, y + 2, t.small, on ? t.text : t.dim, TextAlign::TOP_RIGHT, text.c_str(), bg);
+    it.print(W - 4, y + 2, t.small, state_color(s, on ? t.text : t.dim), TextAlign::TOP_RIGHT, text.c_str(), bg);
     it.print(38, y, t.normal, sel ? t.text : t.dim, fit(it, t.normal, f.name, W - 46 - tw).c_str(), bg);
   }
 }
@@ -381,19 +388,19 @@ inline void draw_control(Display &it, const State &s, const Theme &t, uint32_t n
   int tw = rows || media ? text_width(it, t.small, f->text) + 8 : 0;
   it.print(4, TOP + 1, t.icons, on ? t.accent : t.dim, icon_for(*f).c_str());
   it.print(24, TOP, t.normal, t.text, fit(it, t.normal, f->name, W - 28 - tw).c_str());
-  if (tw) it.print(W - 4, TOP + 2, t.small, t.dim, TextAlign::TOP_RIGHT, f->text.c_str());
+  if (tw) it.print(W - 4, TOP + 2, t.small, state_color(s, t.dim), TextAlign::TOP_RIGHT, f->text.c_str());
   if (media) {
     draw_player(it, s, t, now_ms, f->level < 0 ? -1 : f->level / 100.0f);
   } else if (rows) {
     draw_light_rows(it, s, t);
   } else if (d == "climate") {
-    it.printf(W / 2, TOP + 26, t.big, t.text, TextAlign::TOP_CENTER, "%.1f °C", f->level);
+    it.printf(W / 2, TOP + 26, t.big, state_color(s, t.text), TextAlign::TOP_CENTER, "%.1f °C", f->level);
     it.printf(W / 2, TOP + 62, t.small, t.dim, TextAlign::TOP_CENTER, tr("Target · now %s", "Soll · Ist %s"), f->text.c_str());
   } else if (f->level >= 0 && (d == "light" || d == "cover" || d == "fan")) {  // value in percent
-    it.printf(W / 2, TOP + 24, t.big, on ? t.text : t.dim, TextAlign::TOP_CENTER, "%.0f %%", f->level);
+    it.printf(W / 2, TOP + 24, t.big, state_color(s, on ? t.text : t.dim), TextAlign::TOP_CENTER, "%.0f %%", f->level);
     bar(it, t, 20, TOP + 62, W - 40, 6, f->level / 100.0f);
   } else {
-    it.print(W / 2, TOP + 32, t.normal, t.text, TextAlign::TOP_CENTER, fit(it, t.normal, f->text, W - 8).c_str());
+    it.print(W / 2, TOP + 32, t.normal, state_color(s, t.text), TextAlign::TOP_CENTER, fit(it, t.normal, f->text, W - 8).c_str());
   }
 }
 

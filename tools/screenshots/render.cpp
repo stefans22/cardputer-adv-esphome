@@ -1,5 +1,5 @@
 // Draws example screens with the real include/ui_draw.h against the mock display (made-up data, English UI).
-// Usage: render <screen> [de]; screens see below
+// Usage: render <screen> [en|de] [offline|updating]; screens see below
 #include <algorithm>
 #include <string>
 #include "ui_draw.h"
@@ -106,6 +106,8 @@ int main(int argc, char **argv) {
     s.cursor = 0;
     s.charge.charging = true;  // shows the charging bolt behind the battery level
   }
+  std::string link = argc > 3 ? argv[3] : "";
+  s.link = link == "offline" ? Link::Offline : link == "updating" ? Link::Updating : Link::Ready;
   Display it;
   draw(it, s, t, st, 0);
 }

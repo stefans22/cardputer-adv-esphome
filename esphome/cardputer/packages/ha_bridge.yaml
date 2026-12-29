@@ -2,9 +2,14 @@
 # actions, the device sends events (ADR 0012). Events need no permission in HA, unlike Home Assistant actions.
 api:
   on_client_connected:
-    # HA subscribes to events shortly after connecting; ESPHome drops events sent earlier
+    # Usually the interval below has said hello by then. This is for a new connection while the old one still counts
+    - lambda: if (client_info.rfind("Home Assistant", 0) == 0) ui::state().reconnected();
     - delay: 2s
-    - script.execute: ha_hello
+    - if:
+        condition:
+          lambda: return ui::state().link != ui::Link::Ready;
+        then:
+          - script.execute: ha_hello
   actions:
     # The integration asks for a hello when it starts while the device is already connected
     - action: hello
@@ -117,16 +122,30 @@ api:
             id(screen).update();
 
 interval:
+  # Only Home Assistant subscribes to states, unlike e.g. a log viewer. It subscribes to events right after that; ESPHome
+  # drops events sent earlier
+  - interval: 250ms
+    then:
+      - lambda: |-
+          bool connected = wifi::global_wifi_component->is_connected() && api::global_api_server->is_connected(true);
+          if (!ui::state().set_connected(connected)) return;
+          id(screen).update();
+          if (connected) id(ha_connected).execute();
   # Keep asking until HA has sent the favorites (e.g. if the integration is only set up later)
   - interval: 20s
     then:
       - if:
           condition:
-            lambda: return !ui::state().favorites_from_ha;
+            lambda: return ui::state().link != ui::Link::Ready;
           then:
             - script.execute: ha_hello
 
 script:
+  - id: ha_connected
+    mode: restart
+    then:
+      - delay: 200ms
+      - script.execute: ha_hello
   # Typed question from the Assist tab to HA's default conversation agent; the answer comes back via set_answer
   - id: ask_text
     mode: restart
