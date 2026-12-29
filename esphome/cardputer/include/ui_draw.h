@@ -284,8 +284,8 @@ inline void draw_layer(Canvas &it, const State &s, const Theme &t) {
   it.print(2, HINT, t.small, l.fg, l.name, l.bg);
 }
 
-// A dot for each tab on the left, the name of the tab in the middle, battery and time on the right. Without a connection
-// the reason takes the place of the name.
+// A dot for each tab on the left, the name of the tab in the middle, battery and time on the right. The views of one entity
+// show its icon and name instead. Without a connection the reason takes the place of the name.
 inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const Status &st, const Pose &p) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
@@ -293,9 +293,27 @@ inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const St
                          tr("Keyboard", "Tastatur")};
   const int active = int(p.tab + 0.5f);
   const bool talk = active == 2 && s.voice == Voice::Listening;  // green while listening, like Opt
-  for (int i = 0; i < 5; i++) it.filled_rectangle(5 + i * 8, 7, 4, 4, t.dim);
-  it.filled_rectangle(5 + int(p.tab * 8 + 0.5f), 7, 4, 4, talk ? KEY_OPT : t.accent);  // slides to the new tab
-  const char *title = names[active];
+  std::string title = names[active], icon;
+  bool lit = true;
+  const Favorite *f = s.view == View::Control ? s.selected() : nullptr;
+  if (f != nullptr) title = f->name, icon = icon_for(*f), lit = is_active(f->state);
+  if (s.view == View::Tv && s.tv < s.tvs.size()) title = s.tvs[s.tv].name, icon = utf8(0xF0502);
+  if (s.view == View::Text) {
+    lit = !s.field_entity.empty();
+    title = lit ? s.field_name : tr("Field closed", "Feld geschlossen"), icon = utf8(0xF0502);
+  }
+  if (s.view == View::Music && !s.player_list && !s.players.empty()) title = s.players[s.player].name;
+  if (active == 2) {
+    if (talk) title = tr("Listening ...", "Zuhören ...");
+    if (s.voice == Voice::Thinking) title = tr("Thinking ...", "Verstehen ...");
+    if (s.voice == Voice::Replying) title = tr("Answering ...", "Antwort ...");
+  }
+  if (icon.empty()) {
+    for (int i = 0; i < 5; i++) it.filled_rectangle(5 + i * 8, 7, 4, 4, t.dim);
+    it.filled_rectangle(5 + int(p.tab * 8 + 0.5f), 7, 4, 4, talk ? KEY_OPT : t.accent);  // slides to the new tab
+  } else {
+    it.print(4, 1, t.icons, lit ? t.accent : t.dim, icon.c_str(), t.bar);
+  }
   Color color = talk ? KEY_OPT : t.text;
   switch (s.notice()) {
     case Notice::None: break;
@@ -303,7 +321,11 @@ inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const St
     case Notice::NoHomeAssistant: title = tr("HA offline", "HA getrennt"); color = KEY_FN; break;
     case Notice::NoWifi: title = tr("No Wi-Fi", "Kein WLAN"); color = KEY_FN; break;
   }
-  it.print(W / 2, 2, t.small, color, TextAlign::TOP_CENTER, title, t.bar);
+  // Next to the icon on the left; without one centered, a long name starts further left
+  const int end = 166;
+  title = fit(it, t.small, title, end - (icon.empty() ? 48 : 24));
+  const int w = text_width(it, t.small, title);
+  it.print(icon.empty() ? std::min((W - w) / 2, end - w) : 24, 2, t.small, color, title.c_str(), t.bar);
   int x = W - 4;
   if (st.time_valid) {
     it.strftime(x, 2, t.small, t.text, t.bar, TextAlign::TOP_RIGHT, "%H:%M", st.now);
@@ -372,10 +394,15 @@ inline void draw_player(Canvas &it, const State &s, const Theme &t, uint32_t now
   const int W = it.get_width();
   const auto &np = s.np;
   bool playing = np.state == "playing";
-  it.print(4, 45, t.icons, playing ? t.accent : t.dim, utf8(playing ? 0xF040A : 0xF03E4).c_str());
-  it.print(24, 43, t.normal, t.text, fit(it, t.normal, np.title.empty() ? "–" : np.title, W - 28).c_str());
+  const int y = TOP + 5;
+  it.print(4, y, t.icons, playing ? t.accent : t.dim, utf8(playing ? 0xF040A : 0xF03E4).c_str());
+  // The title in up to two lines
+  auto lines = wrap(it, t.normal, np.title.empty() ? "–" : np.title, W - 28);
+  if (lines.size() > 2) lines = {lines[0], np.title.substr(lines[0].size() + 1)};
+  int ty = y - 2;
+  for (const auto &line : lines) it.print(24, ty, t.normal, t.text, fit(it, t.normal, line, W - 28).c_str()), ty += 18;
   std::string by = np.artist + (np.artist.empty() || np.album.empty() ? "" : " · ") + np.album;
-  it.print(24, 62, t.small, t.dim, fit(it, t.small, by, W - 28).c_str());
+  it.print(24, ty + 1, t.small, t.dim, fit(it, t.small, by, W - 28).c_str());
   if (np.duration > 0) {
     float pos = s.position_now(now_ms);
     it.print(4, 81, t.small, t.dim, mmss(pos).c_str());
@@ -394,9 +421,10 @@ inline void draw_light_rows(Canvas &it, const State &s, const Theme &t, const Po
   const Favorite &f = s.detail;
   const auto rows = s.rows();
   char value[16];
-  it.filled_rectangle(0, 46 + int(p.bar * 23 + 0.5f), W, 22, t.bar);
+  const int step = rows.size() > 2 ? 30 : 36, top = rows.size() > 2 ? 28 : 36;
+  it.filled_rectangle(0, top + int(p.bar * step + 0.5f), W, 26, t.bar);
   for (size_t i = 0; i < rows.size(); i++) {
-    int y = 46 + i * 23;
+    int y = top + 2 + i * step;
     bool sel = (int) i == bar_row(p);
     Color bg = sel ? t.bar : Color::BLACK, fg = sel ? t.text : t.dim;
     const char *names[] = {tr("Brightness", "Helligkeit"), tr("Color", "Farbe"), tr("White", "Weißton")};
@@ -414,7 +442,7 @@ inline void draw_light_rows(Canvas &it, const State &s, const Theme &t, const Po
     if (white && f.kelvin == 0) snprintf(value, sizeof(value), "–");
     else snprintf(value, sizeof(value), white ? "%.0f K" : "%.0f %%", white ? (float) f.kelvin : f.level);
     bar(it, t, 72, y + 8, 110, 6, (white ? f.white : f.level) / 100.0f);
-    it.print(W - 6, y + 4, t.small, fg, TextAlign::TOP_RIGHT, value, bg);
+    it.print(W - 6, y + 4, t.small, state_color(s, fg), TextAlign::TOP_RIGHT, value, bg);
   }
 }
 
@@ -424,22 +452,19 @@ inline void draw_control(Canvas &it, const State &s, const Theme &t, uint32_t no
   if (f == nullptr) return;
   std::string d = domain_of(f->entity);
   bool on = is_active(f->state), rows = s.rows().size() > 1, media = d == "media_player";
-  int tw = rows || media ? text_width(it, t.small, f->text) + 8 : 0;
-  it.print(4, TOP + 1, t.icons, on ? t.accent : t.dim, icon_for(*f).c_str());
-  it.print(24, TOP, t.normal, t.text, fit(it, t.normal, f->name, W - 28 - tw).c_str());
-  if (tw) it.print(W - 4, TOP + 2, t.small, state_color(s, t.dim), TextAlign::TOP_RIGHT, f->text.c_str());
   if (media) {
     draw_player(it, s, t, now_ms, f->level < 0 ? -1 : f->level / 100.0f);
   } else if (rows) {
     draw_light_rows(it, s, t, p);
   } else if (d == "climate") {
-    it.printf(W / 2, TOP + 26, t.big, state_color(s, t.text), TextAlign::TOP_CENTER, "%.1f °C", f->level);
+    it.printf(W / 2, TOP + 20, t.big, state_color(s, t.text), TextAlign::TOP_CENTER, "%.1f °C", f->level);
     it.printf(W / 2, TOP + 62, t.small, t.dim, TextAlign::TOP_CENTER, tr("Target · now %s", "Soll · Ist %s"), f->text.c_str());
   } else if (f->level >= 0 && (d == "light" || d == "cover" || d == "fan")) {  // value in percent
-    it.printf(W / 2, TOP + 24, t.big, state_color(s, on ? t.text : t.dim), TextAlign::TOP_CENTER, "%.0f %%", f->level);
-    bar(it, t, 20, TOP + 62, W - 40, 6, f->level / 100.0f);
+    it.printf(W / 2, TOP + 18, t.big, state_color(s, on ? t.text : t.dim), TextAlign::TOP_CENTER, "%.0f %%", f->level);
+    bar(it, t, 20, TOP + 60, W - 40, 8, f->level / 100.0f);
   } else {
-    it.print(W / 2, TOP + 32, t.normal, state_color(s, t.text), TextAlign::TOP_CENTER, fit(it, t.normal, f->text, W - 8).c_str());
+    it.print(W / 2, TOP + 12, t.icons_big, on ? t.accent : t.dim, TextAlign::TOP_CENTER, icon_for(*f).c_str());
+    it.print(W / 2, TOP + 66, t.normal, state_color(s, t.text), TextAlign::TOP_CENTER, fit(it, t.normal, f->text, W - 8).c_str());
   }
 }
 
@@ -464,16 +489,6 @@ inline void draw_music(Canvas &it, const State &s, const Theme &t, uint32_t now_
     }
     return;
   }
-  it.print(4, TOP + 1, t.icons, t.accent, speaker.c_str());
-  it.print(24, TOP, t.normal, t.text, fit(it, t.normal, s.players[s.player].name, W - 80).c_str());
-  if (s.players.size() > 1) {
-    char count[24];
-    snprintf(count, sizeof(count), "%d/%d", (int) s.player + 1, (int) s.players.size());
-    it.print(W - 4, TOP + 2, t.small, t.dim, TextAlign::TOP_RIGHT, count);
-    int x = W - 24 - text_width(it, t.small, count);
-    arrow(it, '^', x, TOP + 2, KEY_FN);
-    arrow(it, 'v', x + 9, TOP + 2, KEY_FN);
-  }
   draw_player(it, s, t, now_ms, s.np.volume);
 }
 
@@ -481,13 +496,7 @@ inline void draw_music(Canvas &it, const State &s, const Theme &t, uint32_t now_
 // Clamps chat_scroll to what can be scrolled, hence State is not const.
 inline void draw_assist(Canvas &it, State &s, const Theme &t) {
   const int W = it.get_width(), bottom = 99, lh = 14;
-  const char *phase[] = {"", tr("Listening ...", "Zuhören ..."), tr("Thinking ...", "Verstehen ..."),
-                         tr("Answering ...", "Antwort ..."), tr("Error", "Fehler")};
-  int ytop = TOP;
-  if (s.voice != Voice::Idle && s.voice != Voice::Error) {
-    it.print(4, TOP - 2, t.small, t.accent, phase[(int) s.voice]);
-    ytop += lh;
-  }
+  const int ytop = TOP;
   struct Line { std::string text; bool user; };  // questions indented and grey, answers white
   std::vector<Line> lines;
   for (const auto &e : s.chat)
@@ -500,7 +509,7 @@ inline void draw_assist(Canvas &it, State &s, const Theme &t) {
   for (int i = first; i < last; i++)
     it.print(lines[i].user ? 14 : 4, ytop + (i - first) * lh, t.small, lines[i].user ? t.dim : t.text,
              lines[i].text.c_str());
-  if (s.chat.empty()) it.print(W / 2, 55, t.small, t.dim, TextAlign::CENTER, tr("Type a question or hold opt to talk", "Frage tippen oder zum Sprechen opt halten"));
+  if (s.chat.empty()) it.print(W / 2, TOP + 14, t.icons_big, t.dim, TextAlign::TOP_CENTER, utf8(0xF167A).c_str());
   it.horizontal_line(0, bottom, W, t.bar);
   input_line(it, t, t.small, 4, bottom + 3, 14, s);
 }
@@ -537,18 +546,15 @@ inline void draw_search(Canvas &it, const State &s, const Theme &t, const Pose &
 // Start of the Bluetooth keyboard
 inline void draw_keyboard_tab(Canvas &it, const Theme &t) {
   const int W = it.get_width();
-  it.print(W / 2, TOP + 4, t.icons_big, t.accent, TextAlign::TOP_CENTER, utf8(0xF030C).c_str());
-  it.print(W / 2, TOP + 47, t.normal, t.text, TextAlign::TOP_CENTER, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
-  it.print(W / 2, TOP + 69, t.small, t.dim, TextAlign::TOP_CENTER, tr("for tablet, phone, computer", "für Tablet, Handy, Computer"));
+  it.print(W / 2, TOP + 8, t.icons_big, t.accent, TextAlign::TOP_CENTER, utf8(0xF030C).c_str());
+  it.print(W / 2, TOP + 54, t.normal, t.text, TextAlign::TOP_CENTER, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
   it.print(W / 2, TOP + 83, t.small, t.dim, TextAlign::TOP_CENTER, tr("Stops playback on this device", "Stoppt die Wiedergabe auf diesem Gerät"));
 }
 
 // Remote for an Apple TV
 inline void draw_tv(Canvas &it, const State &s, const Theme &t) {
-  const int W = it.get_width(), cx = W / 2, cy = 80;
+  const int W = it.get_width(), cx = W / 2, cy = 69;
   if (s.tv >= s.tvs.size()) return;
-  it.print(4, TOP + 1, t.icons, t.accent, utf8(0xF0502).c_str());
-  it.print(24, TOP, t.normal, t.text, fit(it, t.normal, s.tvs[s.tv].name, W - 28).c_str());
   auto button = [&](char d, int x, int y) {
     it.filled_rectangle(x - 16, y - 10, 32, 20, t.bar);
     arrow(it, d, x - 3, y - 7, KEY_FN);
@@ -564,14 +570,10 @@ inline void draw_tv(Canvas &it, const State &s, const Theme &t) {
 // Text for a field that is open on a TV
 inline void draw_text(Canvas &it, const State &s, const Theme &t) {
   const int W = it.get_width();
-  bool open = !s.field_entity.empty();
-  it.print(4, TOP + 2, t.icons, open ? t.accent : t.dim, utf8(0xF0502).c_str());
-  it.print(24, TOP, t.normal, open ? t.text : t.dim,
-           fit(it, t.normal, open ? s.field_name : tr("Text field closed", "Textfeld geschlossen"), W - 28).c_str());
   // long text moves to the left so that the cursor stays visible
   int over = text_width(it, t.normal, s.input.substr(0, s.caret)) - (W - 16);
-  input_line(it, t, t.normal, 8 - (over > 0 ? over : 0), TOP + 33, 16, s);
-  it.horizontal_line(4, TOP + 54, W - 8, t.accent);
+  input_line(it, t, t.normal, 8 - (over > 0 ? over : 0), TOP + 20, 16, s);
+  it.horizontal_line(4, TOP + 41, W - 8, t.accent);
   std::string status;
   switch (s.text_status) {
     case State::TextStatus::None: break;
@@ -580,7 +582,7 @@ inline void draw_text(Canvas &it, const State &s, const Theme &t) {
     case State::TextStatus::Failed: status = tr("Error: ", "Fehler: ") + s.text_error; break;
   }
   auto lines = wrap(it, t.small, status, W - 8);
-  for (size_t i = 0; i < lines.size() && i < 2; i++) it.print(4, TOP + 60 + 14 * i, t.small, t.text, lines[i].c_str());
+  for (size_t i = 0; i < lines.size() && i < 2; i++) it.print(4, TOP + 47 + 14 * i, t.small, t.text, lines[i].c_str());
 }
 
 // Bluetooth keyboard. The typed text is not shown: it may be a password.

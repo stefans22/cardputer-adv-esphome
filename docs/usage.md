@@ -21,7 +21,7 @@ seconds without a key end that.
 
 ## Connection to Home Assistant
 
-While everything is connected, the status bar shows the name of the tab. Otherwise a text takes its place:
+While everything is connected, the status bar shows the name of the tab or device. Otherwise a text takes its place:
 
 | Text | Color | Meaning |
 |---|---|---|
@@ -39,7 +39,9 @@ a few minutes to show; lost Wi-Fi shows at once.
 ## Tabs
 
 The dots on the left of the status bar stand for the five tabs, the name of the current one is in the middle. **Tab**
-goes to the next one, **Aa + Tab** to the previous one.
+goes to the next one, **Aa + Tab** to the previous one. The control view, the Apple TV remote and text fields show icon and
+name of the device there instead, the music tab the name of the player, Assist what it is doing (listening, thinking,
+answering).
 
 | Tab | On top |
 |---|---|
