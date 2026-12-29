@@ -128,9 +128,10 @@ interval:
     then:
       - lambda: |-
           bool connected = wifi::global_wifi_component->is_connected() && api::global_api_server->is_connected(true);
-          if (!ui::state().set_connected(connected)) return;
-          id(screen).update();
-          if (connected) id(ha_connected).execute();
+          bool changed = ui::state().set_connected(connected);
+          bool notice = ui::state().update_notice(wifi::global_wifi_component->is_connected(), millis());
+          if (changed || notice) id(screen).update();
+          if (changed && connected) id(ha_connected).execute();
   # Keep asking until HA has sent the favorites (e.g. if the integration is only set up later)
   - interval: 20s
     then:

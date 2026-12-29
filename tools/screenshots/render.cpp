@@ -11,7 +11,7 @@ int main(int argc, char **argv) {
   if (argc > 2) set_language(argv[2]);
   esphome::font::Font small{0}, normal{1}, big{2}, icons{3}, icons_big{4};
   Theme t{&small, &normal, &big, &icons, &icons_big, Color(0x202830u), Color(0x3D8BFDu), Color(0xFFFFFFu), Color(0x8A939Cu)};
-  Status st{true, {}, true, 82.0f, -58.0f, true};
+  Status st{true, {}, true, 82.0f};
   State s;
   s.set_favorites({"light.living_room;Living room;;on;80 %;80", "light.kitchen;Kitchen;;off;off;0",
                    "climate.thermostat;Thermostat;;heat;20.8 °C;21.5", "lock.front_door;Front door;;locked;locked;0",
@@ -108,6 +108,7 @@ int main(int argc, char **argv) {
   }
   std::string link = argc > 3 ? argv[3] : "";
   s.link = link == "offline" ? Link::Offline : link == "updating" ? Link::Updating : Link::Ready;
+  s.update_notice(true, State::CONNECT_MS);
   Display it;
   draw(it, s, t, st, 0);
 }

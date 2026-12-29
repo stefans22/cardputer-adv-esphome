@@ -71,7 +71,7 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 
 - **Connection to Home Assistant:** `ha_bridge.yaml` polls whether a client has subscribed to states, which only Home
   Assistant does, and then says hello. `ui::Link` is Updating until `set_favorites` arrives, because the lists from RTC memory
-  may be out of date; the status bar shows it, and unconfirmed states are amber.
+  may be out of date; unconfirmed states are amber. `ui::Notice` is the text the status bar shows meanwhile.
 
 - **Bluetooth keyboard:** starting it stops audio, then `ble_keyboard` loads the Bluetooth controller and NimBLE; G0, deep
   sleep and OTA updates unload both. In between, `ui.yaml` ignores keys and `bluetooth_keyboard.yaml` turns every press

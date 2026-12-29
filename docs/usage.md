@@ -5,7 +5,7 @@ shows which keys work right now, in the colors printed on the keys.
 
 ## Layers
 
-The colored field in the status bar shows which layer of the keyboard is on top:
+The colored field in the bottom left corner shows which layer of the keyboard is on top:
 
 | Field | Color | Meaning |
 |---|---|---|
@@ -21,30 +21,33 @@ seconds without a key end that.
 
 ## Connection to Home Assistant
 
-The house in the status bar, left of the Wi-Fi bars, shows whether the states on the display are current:
+While everything is connected, the status bar shows the name of the tab. Otherwise a text takes its place:
 
-| House | Meaning |
-|---|---|
-| white | connected, all states are current |
-| amber | connected, Home Assistant is still sending the current states |
-| red, crossed out | not connected |
+| Text | Color | Meaning |
+|---|---|---|
+| Connecting ... | amber | waking up (up to 15 seconds), or Home Assistant is still sending the current states |
+| HA offline | red | Wi-Fi works, but Home Assistant is not connected |
+| No Wi-Fi | red | no Wi-Fi |
+
+The strength of the Wi-Fi signal is a sensor in Home Assistant.
 
 After waking up, the favorites appear at once with their states from before the sleep. Until Home Assistant has confirmed
-them, the states are amber as well. If it stays amber, the integration is missing or does not match the firmware
+them, the states are amber as well. If they stay amber, the integration is missing or does not match the firmware
 ([setup](setup.md)). A connection that breaks without notice (e.g. Home Assistant loses power) can take
 a few minutes to show; lost Wi-Fi shows at once.
 
 ## Tabs
 
-Five tabs sit on the left of the status bar as icons. **Tab** goes to the next one, **Aa + Tab** to the previous one.
+The dots on the left of the status bar stand for the five tabs, the name of the current one is in the middle. **Tab**
+goes to the next one, **Aa + Tab** to the previous one.
 
-| Tab | Icon | On top |
-|---|---|---|
-| Favorites (with the control view) | star | fn |
-| Search | magnifier | fn |
-| Assist | robot, green while listening | abc |
-| Music | note | fn |
-| Keyboard (Bluetooth) | keyboard | fn, abc for typing |
+| Tab | On top |
+|---|---|
+| Favorites (with the control view) | fn |
+| Search | fn |
+| Assist (green while listening) | abc |
+| Music | fn |
+| Keyboard (Bluetooth) | fn, abc for typing |
 
 ## Everywhere
 

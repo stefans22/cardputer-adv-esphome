@@ -660,6 +660,23 @@ int main() {
   l.reconnected();  // the next poll has to notice the new connection
   assert(l.link == Link::Offline);
 
+  // What the status bar says about the connection
+  State fresh;
+  assert(fresh.notice() == Notice::Connecting);
+  assert(!fresh.update_notice(false, 14999));  // waking up without Wi-Fi is normal at first
+  assert(fresh.update_notice(false, 15000) && fresh.notice() == Notice::NoWifi);
+  assert(fresh.update_notice(true, 16000) && fresh.notice() == Notice::NoHomeAssistant);
+  assert(!fresh.update_notice(true, 17000));
+  fresh.set_connected(true);
+  assert(fresh.update_notice(true, 18000) && fresh.notice() == Notice::Connecting);
+  fresh.set_favorites({});
+  assert(fresh.notice() == Notice::None);  // at once, without the next poll
+  assert(fresh.update_notice(true, 19000) && !fresh.update_notice(true, 20000));
+  State lost;
+  lost.set_connected(true);
+  lost.set_connected(false);
+  assert(lost.update_notice(true, 3000) && lost.notice() == Notice::NoHomeAssistant);  // it was connected before
+
   // Movement: 120 ms in lists, 160 ms for tabs
   State a;
   a.set_favorites({"light.a;A", "light.b;B", "light.c;C", "light.d;D", "light.e;E"});

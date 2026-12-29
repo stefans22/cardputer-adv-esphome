@@ -23,6 +23,7 @@ class Canvas {
  public:
   explicit Canvas(Display &display) : it_(display) {}
   int dx = 0;
+  int hint_left = 0;  // width of the layer in the left corner of the hint line
 
   int get_width() { return it_.get_width(); }
   void fill(Color c) { it_.fill(c); }
@@ -66,8 +67,6 @@ struct Status {
   esphome::ESPTime now;
   bool has_battery;
   float battery;
-  float rssi;
-  bool online;
 };
 
 static constexpr int TOP = 22, LINE = 19;  // content starts below the status bar; row height of lists
@@ -172,7 +171,7 @@ inline void hints(Canvas &it, const Theme &t, std::initializer_list<Hint> parts)
   };
   int w = -8;
   for (const auto &h : parts) w += width(h);
-  int x = (it.get_width() - w) / 2;
+  int x = std::max((it.get_width() - w) / 2, it.hint_left + 4);  // centered unless the layer is in the way
   for (const auto &h : parts) {
     if (h.kind == Hint::Arrows) {
       for (int i = 0; h.s[i]; i++) arrow(it, h.s[i], x + 9 * i, HINT, KEY_FN);
@@ -252,7 +251,7 @@ inline void draw_hints(Canvas &it, const State &s, const Theme &t) {
       break;
     case View::Assist:
       if (layer == Layer::Fn)
-        hints(it, t, {ud, {H::Text, tr("earlier questions", "frühere Fragen")}, lr, {H::Text, "Cursor"}, esc, back});
+        hints(it, t, {ud, {H::Text, tr("past questions", "alte Fragen")}, lr, {H::Text, "Cursor"}, esc, back});
       else
         hints(it, t, {ok, {H::Text, tr("ask", "fragen")}, {H::Fn, "fn"}, {H::Text, tr("arrows, esc", "Pfeile, esc")}, {H::Opt, "opt"},
                       {H::Text, tr("talk", "sprechen")}});
@@ -269,36 +268,42 @@ inline void draw_hints(Canvas &it, const State &s, const Theme &t) {
       else if (s.field_entity.empty())
         hints(it, t, {{H::Fn, "fn"}, {H::Text, "+"}, esc, back});
       else
-        hints(it, t, {ok, {H::Text, tr("replaces the TV's text", "ersetzt den Text am TV")}, {H::Fn, "fn"}, {H::Text, tr("arrows, esc", "Pfeile, esc")}});
+        hints(it, t, {ok, {H::Text, tr("replaces TV text", "ersetzt den TV-Text")}, {H::Fn, "fn"}, {H::Text, tr("arrows, esc", "Pfeile, esc")}});
       break;
   }
 }
 
-// Layer that is on top now, looks like the print on the keys
-inline void draw_layer(Canvas &it, const State &s, const Theme &t, int x) {
+// Layer that is on top now, in the left corner of the hint line; looks like the print on the keys
+inline void draw_layer(Canvas &it, const State &s, const Theme &t) {
   struct Look { const char *name; Color bg, fg; };
   const Look looks[] = {{"fn", KEY_FN, Color::BLACK}, {"abc", t.text, Color::BLACK}, {"Aa", KEY_SHIFT, t.text},
                         {"ctrl", KEY_GREY, Color::BLACK}, {"opt", KEY_OPT, Color::BLACK}, {"alt", KEY_GREY, Color::BLACK}};
   const Look &l = looks[(int) s.layer()];
-  it.filled_rectangle(x - 30, 2, 30, 14, l.bg);
-  it.print(x - 15, 2, t.small, l.fg, TextAlign::TOP_CENTER, l.name, l.bg);
+  it.hint_left = text_width(it, t.small, l.name) + 4;
+  it.filled_rectangle(0, HINT + 1, it.hint_left, 14, l.bg);
+  it.print(2, HINT, t.small, l.fg, l.name, l.bg);
 }
 
-// Tabs on the left (Favorites, Search, Assist, Music, Keyboard); layer, Home Assistant, Wi-Fi, battery, time on the right
+// A dot for each tab on the left, the name of the tab in the middle, battery and time on the right. Without a connection
+// the reason takes the place of the name.
 inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const Status &st, const Pose &p) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
-  static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A, 0xF030C};
+  const char *names[] = {tr("Favorites", "Favoriten"), tr("Search", "Suche"), "Assist", tr("Music", "Musik"),
+                         tr("Keyboard", "Tastatur")};
   const int active = int(p.tab + 0.5f);
-  it.filled_rectangle(2 + int(p.tab * 18 + 0.5f), 1, 16, 16, t.accent);  // the marker slides to the new tab
-  for (int i = 0; i < 5; i++) {
-    int tx = 2 + i * 18;
-    bool talk = i == 2 && s.voice == Voice::Listening;  // the Assist tab turns green while listening, like Opt
-    Color bg = talk ? KEY_OPT : (i == active ? t.accent : t.bar);
-    if (talk) it.filled_rectangle(tx, 1, 16, 16, bg);
-    Color fg = i == active || talk ? Color::BLACK : t.dim;
-    it.print(tx, 1, t.icons, fg, utf8(icons[i]).c_str(), bg);
+  const bool talk = active == 2 && s.voice == Voice::Listening;  // green while listening, like Opt
+  for (int i = 0; i < 5; i++) it.filled_rectangle(5 + i * 8, 7, 4, 4, t.dim);
+  it.filled_rectangle(5 + int(p.tab * 8 + 0.5f), 7, 4, 4, talk ? KEY_OPT : t.accent);  // slides to the new tab
+  const char *title = names[active];
+  Color color = talk ? KEY_OPT : t.text;
+  switch (s.notice()) {
+    case Notice::None: break;
+    case Notice::Connecting: title = tr("Connecting ...", "Verbinde ..."); color = STALE; break;
+    case Notice::NoHomeAssistant: title = tr("HA offline", "HA getrennt"); color = KEY_FN; break;
+    case Notice::NoWifi: title = tr("No Wi-Fi", "Kein WLAN"); color = KEY_FN; break;
   }
+  it.print(W / 2, 2, t.small, color, TextAlign::TOP_CENTER, title, t.bar);
   int x = W - 4;
   if (st.time_valid) {
     it.strftime(x, 2, t.small, t.text, t.bar, TextAlign::TOP_RIGHT, "%H:%M", st.now);
@@ -310,17 +315,7 @@ inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const St
     const Color bolt(0x8C6400);
     if (s.charge.charging) it.print(x - 15, 1, t.icons, bolt, TextAlign::TOP_CENTER, utf8(0xF0241).c_str(), t.bar);
     it.printf(x, 2, t.small, t.text, t.bar, TextAlign::TOP_RIGHT, "%.0f%%", st.battery);
-    x -= 34;
   }
-  for (int i = 0; i < 3; i++) {  // Wi-Fi as three bars, grey when disconnected
-    int h = 4 + 3 * i;
-    bool lit = st.online && st.rssi > -85 + 12 * i;
-    it.filled_rectangle(x - 14 + 5 * i, 15 - h, 3, h, lit ? t.text : t.dim);
-  }
-  // Home Assistant: white = connected, amber = states are being updated, red and crossed out = not connected
-  const bool offline = s.link == Link::Offline;
-  it.print(x - 35, 1, t.icons, offline ? KEY_FN : state_color(s, t.text), utf8(offline ? 0xF1A46 : 0xF02DC).c_str(), t.bar);
-  draw_layer(it, s, t, x - 38);
 }
 
 // Up to three favorites side by side with equal gaps, the name in up to two lines
@@ -614,6 +609,7 @@ inline void draw(Display &display, State &s, const Theme &t, const Status &st, u
   Canvas it(display);
   it.fill(Color::BLACK);
   draw_status_bar(it, s, t, st, p);
+  draw_layer(it, s, t);
   if (s.keyboard != Keyboard::Off) return draw_keyboard(it, s, t);
   it.dx = p.slide;
   switch (s.view) {

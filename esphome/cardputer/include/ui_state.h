@@ -31,6 +31,8 @@ enum class Voice : uint8_t { Idle, Listening, Thinking, Replying, Error };
 enum class Keyboard : uint8_t { Off, Waiting, Passkey, Connected, Failed };
 // Link to Home Assistant. Updating: connected, but the states shown are still the ones from before
 enum class Link : uint8_t { Offline, Updating, Ready };
+// Text in the status bar while not everything is connected
+enum class Notice : uint8_t { None, Connecting, NoHomeAssistant, NoWifi };
 
 struct Input {
   Key key = Key::None;
@@ -408,6 +410,7 @@ struct State {
   Link link = Link::Offline;
   // Polled. Returns true if the screen changes.
   bool set_connected(bool connected) {
+    was_connected_ |= connected;
     if (connected == (link != Link::Offline)) return false;
     link = connected ? Link::Updating : Link::Offline;
     return true;
@@ -416,6 +419,18 @@ struct State {
   void reconnected() {
     if (link == Link::Ready) link = Link::Updating;
   }
+  static constexpr uint32_t CONNECT_MS = 15000;
+  // What the status bar says instead of the tab's name. Polled after set_connected; returns true if it changes.
+  bool update_notice(bool wifi, uint32_t now) {
+    const Notice before = notice_;
+    // Every wake-up starts without a connection, that is not an error yet
+    const bool starting = !was_connected_ && now < CONNECT_MS;
+    notice_ = link == Link::Ready ? Notice::None
+              : link == Link::Updating || starting ? Notice::Connecting
+              : wifi ? Notice::NoHomeAssistant : Notice::NoWifi;
+    return notice_ != before;
+  }
+  Notice notice() const { return link == Link::Ready ? Notice::None : notice_; }
 
   std::vector<Favorite> favorites;
   bool favorites_from_ha = false;
@@ -835,6 +850,8 @@ struct State {
   }
 
  private:
+  bool was_connected_ = false;  // Home Assistant, since the device woke up
+  Notice notice_ = Notice::Connecting;
   void send(const char *cmd, const std::string &entity, float value = 0) {
     if (entity.empty()) return;
     command = {cmd, entity, value};

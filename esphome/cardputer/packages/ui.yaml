@@ -260,7 +260,7 @@ interval:
       - lambda: if (ui::state().expire_mods(millis())) id(screen).update();
   - interval: 30s
     then:
-      - component.update: screen  # refresh clock, Wi-Fi and battery
+      - component.update: screen  # refresh clock and battery
   - interval: 1s
     then:
       - if:  # progress bar in the music view
@@ -312,9 +312,7 @@ display:
       ui::Theme theme{id(font_small), id(font_normal), id(font_big), id(font_icons), id(font_icons_big),
                       id(c_bar), id(c_accent), id(c_text), id(c_dim)};
       auto now = id(ha_time).now();
-      ui::Status status{now.is_valid(), now, id(battery_level).has_state(), id(battery_level).state,
-                        id(wifi_rssi).has_state() ? id(wifi_rssi).state : -100.0f,
-                        wifi::global_wifi_component->is_connected()};
+      ui::Status status{now.is_valid(), now, id(battery_level).has_state(), id(battery_level).state};
       // No movement while audio runs (it needs the time and the RAM), for a Bluetooth keyboard or in the dark
       auto &s = ui::state();
       bool animate = id(backlight).current_values.is_on() && s.keyboard == ui::Keyboard::Off &&
