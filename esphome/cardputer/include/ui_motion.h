@@ -28,7 +28,7 @@ class Motion {
   static Bar bar_of(const State &s) {
     switch (s.view) {
       case View::Favorites: return {s.tiles() ? 1 : 2, s.cursor};
-      case View::Control: return {3, s.row};
+      case View::Control: return {3, s.row < s.rows().size() ? s.row : 0};  // as State::selected_row
       case View::Search: return {4, int(s.hit_cursor < 4 ? s.hit_cursor : 3)};  // scrolls, four rows
       case View::Music:
         if (s.player_list) return {5 + int(s.list_cursor / State::ROWS), int(s.list_cursor % State::ROWS)};

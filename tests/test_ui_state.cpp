@@ -700,6 +700,17 @@ int main() {
   m.tick(a, 200);
   assert(!m.active() && m.pose(a, true).tab == 0);
 
+  // A light that loses a row: the bar stands where the keys act
+  State lamp;
+  lamp.set_favorites({"light.a;A;;on;80 %;80"});
+  lamp.handle({Key::Enter});
+  lamp.set_detail("light.a;A;;on;80 %;80;2;2700/16");
+  lamp.handle({Key::Down});
+  lamp.handle({Key::Down});
+  assert(lamp.selected_row() == State::Row::White && Motion::rest(lamp).bar == 2);
+  lamp.set_detail("light.a;A;;on;80 %;80;2");
+  assert(lamp.selected_row() == State::Row::Level && Motion::rest(lamp).bar == 0);
+
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");
   assert(domain_label("cover") == "Cover" && domain_label("weather") == "weather");
