@@ -13,7 +13,8 @@ well below a milliamp but turns waking into a reboot of a few seconds.
   the TCA8418 interrupt with a 3.3 kΩ pull-up on the board; the keyboard controller stays powered in deep sleep.
   The wake-up is set in a lambda because ESPHome cannot share the keyboard's interrupt pin with `deep_sleep`.
 - Before sleeping: stop audio, backlight and LED off, ES8311 and BMI270 into power-down via I²C, hold the backlight
-  pin (GPIO38, no RTC pin) low.
+  pin (GPIO38, no RTC pin) low. The display controller gets a hardware reset, which leaves the ST7789 in sleep-in
+  mode, and its reset and chip-select pins are held high.
 - Motion only turns on the display; it cannot wake from deep sleep (interrupt pins not connected) and does not delay
   sleep, so carrying the device in a pocket does not keep it awake.
 - Home Assistant actions to the device use `continue_on_error`, the device is offline while asleep.
@@ -22,5 +23,8 @@ well below a milliamp but turns waking into a reboot of a few seconds.
   use RTC storage: every wake-up is a boot, and flash must not be written per boot.
 
 ## Consequences
-The first key after sleeping only wakes the device. The display panel itself gets no sleep command; the actual
-sleep current is still to be measured.
+The first key after sleeping only wakes the device. A measured night (12 h, 3.917 V to 3.845 V, about 11 % of the
+charge) came to 13 to 16 mA instead of well below 1 mA. Per schematic, two loads cannot be switched by firmware: the
+NS4150B amplifier (CTRL pulled up, only the headphone detection pulls it low; 3 mA quiescent) and the SY7088 5 V boost
+for Grove and EXT (EN on the battery rail). Most of the rest was the ST7789, which kept running without a sleep
+command; it now sleeps. "Last sleep" and "Wake-up cause" report each sleep to Home Assistant.

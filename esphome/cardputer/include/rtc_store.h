@@ -64,4 +64,21 @@ inline bool load_battery(float &volts, bool &charging) {
   return true;
 }
 
+// Time the device went to deep sleep (seconds of the system clock, which keeps running in deep sleep), so the next
+// boot can report how long it slept. Taken once: a reset or power loss afterwards reports nothing.
+struct SleepStart {
+  uint32_t magic;
+  int64_t seconds;
+};
+static RTC_NOINIT_ATTR SleepStart sleep_start;
+
+inline void save_sleep_start(int64_t seconds) { sleep_start = {MAGIC + 2, seconds}; }
+
+inline bool take_sleep_start(int64_t &seconds) {
+  if (sleep_start.magic != MAGIC + 2) return false;
+  seconds = sleep_start.seconds;
+  sleep_start.magic = 0;
+  return true;
+}
+
 }  // namespace rtc_store

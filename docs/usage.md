@@ -67,6 +67,11 @@ After `sleep_timeout_min` minutes (default 10) without a key, G0 or voice activi
 never during playback, a voice request or while charging. Motion only turns the display on; it neither wakes the device from deep
 sleep nor delays it. The "Stay awake" switch in Home Assistant disables deep sleep, e.g. for updates.
 
+Two diagnostic sensors show how the last sleep went: "Last sleep" is its length in minutes, "Wake-up cause" what
+started the device (`keyboard`, `G0`, `power on`, `restart`, `brownout`, `crash` or `other`). Home Assistant keeps
+showing the device as available while it sleeps, so these two and the battery curve are the way to tell sleep from
+idling.
+
 ## Empty battery
 
 When the battery stays below `battery_empty_v` (default 3.3 V) for three minutes, the device shows "Battery empty"

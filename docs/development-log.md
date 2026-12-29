@@ -111,6 +111,17 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - A template binary sensor without an initial state does not count its first press as a change, so Opt would have been
   ignored once after every boot. It gets an initial state on boot.
 
+## Sleep current
+
+- One night in deep sleep lost about 11 % (3.917 V to 3.845 V in 12 h, read on a Li-ion curve), 13 to 16 mA on
+  average. Home Assistant showed the device as available all night: with `deep_sleep` the ESPHome integration keeps
+  entities available after an announced disconnect, so availability says nothing about sleep.
+- Schematic: the NS4150B's CTRL has a 10 kΩ pull-up to 3.3 V and is only pulled low by the headphone detection
+  (3 mA always). The SY7088 boost has EN on the battery rail and only feeds the 5 V outputs; 3.3 V comes from the
+  SY8089 buck straight from the battery. The ST7789 sits on the always-on 3.3 V and got no sleep command.
+- Fix: a hardware reset before sleeping puts the ST7789 into sleep-in; reset and chip select are held high during
+  sleep. The mipi_spi component has no public sleep command in 2026.11.
+
 ## Search in Home Assistant
 
 - The target selector already mixes entities, devices, areas and labels. Its newer versions have their own "exclude", which

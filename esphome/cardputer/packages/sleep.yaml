@@ -7,6 +7,8 @@ esphome:
     - <driver/gpio.h>
     - <driver/rtc_io.h>
     - <esp_sleep.h>
+    - <esp_system.h>
+    - <sys/time.h>
   on_boot:
     # after the fixed favorites fallback (800): show the lists from before the sleep until HA sends fresh ones
     - priority: 700
@@ -24,9 +26,42 @@ esphome:
     - priority: 900
       then:
         - lambda: |-
-            // release the backlight pin held low during deep sleep, so the LEDC output can drive it again
+            // release the pins held during deep sleep (backlight, display reset and chip select), so their
+            // components can drive them again
             gpio_hold_dis(GPIO_NUM_38);
+            gpio_hold_dis(GPIO_NUM_33);
+            gpio_hold_dis(GPIO_NUM_37);
             gpio_deep_sleep_hold_dis();
+    # How long the device slept and what woke it, to check the sleep current against the battery curve
+    - priority: -100
+      then:
+        - lambda: |-
+            // ext1 status instead of esp_sleep_get_wakeup_cause(), which ESP-IDF 6 replaces
+            const char *cause = "other";
+            uint64_t pins = esp_reset_reason() == ESP_RST_DEEPSLEEP ? esp_sleep_get_ext1_wakeup_status() : 0;
+            if (pins & (1ULL << GPIO_NUM_0)) {
+              cause = "G0";
+            } else if (pins & (1ULL << GPIO_NUM_11)) {
+              cause = "keyboard";
+            } else {
+              switch (esp_reset_reason()) {
+                case ESP_RST_POWERON: cause = "power on"; break;
+                case ESP_RST_BROWNOUT: cause = "brownout"; break;
+                case ESP_RST_SW: cause = "restart"; break;
+                case ESP_RST_PANIC:
+                case ESP_RST_INT_WDT:
+                case ESP_RST_TASK_WDT:
+                case ESP_RST_WDT: cause = "crash"; break;
+                default: break;
+              }
+            }
+            id(wake_cause).publish_state(cause);
+            int64_t start;
+            struct timeval now;
+            gettimeofday(&now, nullptr);
+            bool slept = esp_reset_reason() == ESP_RST_DEEPSLEEP && rtc_store::take_sleep_start(start) &&
+                         now.tv_sec >= start;
+            id(last_sleep).publish_state(slept ? (now.tv_sec - start) / 60.0f : NAN);
 
 # Wake-up pins are set in go_to_sleep: ESPHome cannot share the keyboard's interrupt pin with deep_sleep.
 deep_sleep:
@@ -76,6 +111,15 @@ interval:
           if (millis() - id(last_input) > ${sleep_timeout_min} * 60000UL) id(go_to_sleep).execute();
 
 sensor:
+  - platform: template
+    id: last_sleep
+    name: Last sleep
+    icon: mdi:sleep
+    unit_of_measurement: min
+    device_class: duration
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
   - id: !extend battery_voltage
     on_value:
       - if:
@@ -85,6 +129,14 @@ sensor:
               return low_battery.update(x) && !id(ota_active);
           then:
             - script.execute: battery_empty
+
+text_sensor:
+  - platform: template
+    id: wake_cause
+    name: Wake-up cause
+    icon: mdi:alarm
+    entity_category: diagnostic
+    update_interval: never
 
 script:
   # Empty battery: tell the user, then deep sleep to protect the cell. A key wakes the device again; it sleeps
@@ -145,6 +197,14 @@ script:
           const uint8_t pwr_ctrl = 0x00, pwr_conf = 0x03;  // BMI270: sensors off, advanced power save
           id(imu).write_bytes(0x7D, &pwr_ctrl, 1);
           id(imu).write_bytes(0x7C, &pwr_conf, 1);
+          // Display controller: a hardware reset leaves the ST7789 in sleep-in mode (display off, microamps
+          // instead of milliamps). Then hold reset and chip select high, so floating pins cannot wake it.
+          gpio_set_level(GPIO_NUM_33, 0);
+          delay(1);
+          gpio_set_level(GPIO_NUM_33, 1);
+          gpio_set_level(GPIO_NUM_37, 1);
+          gpio_hold_en(GPIO_NUM_33);
+          gpio_hold_en(GPIO_NUM_37);
           // GPIO38 (backlight) is no RTC pin and would float in deep sleep; hold it low
           gpio_hold_en(GPIO_NUM_38);
           gpio_deep_sleep_hold_en();
@@ -153,4 +213,7 @@ script:
           rtc_gpio_pulldown_dis(GPIO_NUM_0);
           esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // keeps the pull-up on G0
           esp_sleep_enable_ext1_wakeup((1ULL << GPIO_NUM_0) | (1ULL << GPIO_NUM_11), ESP_EXT1_WAKEUP_ANY_LOW);
+          struct timeval now;
+          gettimeofday(&now, nullptr);
+          rtc_store::save_sleep_start(now.tv_sec);
       - deep_sleep.enter: deep_sleep_ctrl
