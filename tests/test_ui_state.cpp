@@ -1,6 +1,7 @@
 // Host test for keyboard layout and state machine: g++ -std=c++17 -I esphome/cardputer/include
 #include <cassert>
 #include <cstdio>
+#include "ui_motion.h"
 #include "ui_state.h"
 #include "rtc_store.h"
 
@@ -658,6 +659,46 @@ int main() {
   assert(l.set_connected(false) && l.link == Link::Offline);
   l.reconnected();  // the next poll has to notice the new connection
   assert(l.link == Link::Offline);
+
+  // Movement: 120 ms in lists, 160 ms for tabs
+  State a;
+  a.set_favorites({"light.a;A", "light.b;B", "light.c;C", "light.d;D", "light.e;E"});
+  Motion m;
+  assert(m.pose(a, true).bar == 0 && !m.active());  // the first frame stands still
+  a.handle({Key::Down});
+  Pose p = m.pose(a, true);  // the first frame after the key already moves; all passes of a frame are equal
+  assert(p.bar > 0 && p.bar < 1 && p.slide == 0 && m.pose(a, true).bar == p.bar && m.active());
+  uint32_t ms = 1000;
+  float last = p.bar;
+  m.tick(a, ms);
+  assert(m.pose(a, true).bar > last && m.pose(a, true).bar < 1);
+  last = m.pose(a, true).bar;
+  a.handle({Key::Down});  // another key on the way: on from where the bar is
+  p = m.pose(a, true);
+  assert(p.bar > last && p.bar < 2);
+  for (int i = 0; i < 4; i++) m.tick(a, ms += 33);
+  assert(!m.active() && m.pose(a, true).bar == 2);
+  a.handle({Key::Tab});  // content comes from the right, the marker moves on; the bar belongs to another list
+  p = m.pose(a, true);
+  assert(p.tab > 0 && p.tab < 1 && p.slide > 0 && p.slide <= Motion::SLIDE_PX && p.bar == 0);
+  m.tick(a, ms);
+  assert(m.active());
+  a.handle({Key::Tab, 0, false, SHIFT});  // back before it has arrived
+  p = m.pose(a, true);
+  assert(p.slide < 0 && p.tab < 1);
+  for (int i = 0; i < 5; i++) m.tick(a, ms += 33);
+  p = m.pose(a, true);
+  assert(!m.active() && p.tab == 0 && p.slide == 0 && p.bar == 2);
+  a.handle({Key::Tab, 0, false, SHIFT});  // from the first tab back to the last one
+  assert(m.pose(a, true).slide < 0);
+  p = m.pose(a, false);  // no movement while audio runs
+  assert(p.tab == 4 && p.slide == 0 && !m.active());
+  a.handle({Key::Tab});
+  assert(m.pose(a, true).slide > 0);
+  m.tick(a, UINT32_MAX - 10);  // millis() starts over
+  assert(m.active());
+  m.tick(a, 200);
+  assert(!m.active() && m.pose(a, true).tab == 0);
 
   // language switch
   assert(std::string(tr("Error", "Fehler")) == "Error");

@@ -8,6 +8,7 @@
 #include <vector>
 #include "esphome/components/display/display.h"
 #include "esphome/components/font/font.h"
+#include "ui_motion.h"
 #include "ui_state.h"
 
 namespace ui {
@@ -16,6 +17,43 @@ using esphome::Color;
 using esphome::display::Display;
 using esphome::display::TextAlign;
 using esphome::font::Font;
+
+// The display with a horizontal offset, so that a view can slide in without knowing about it
+class Canvas {
+ public:
+  explicit Canvas(Display &display) : it_(display) {}
+  int dx = 0;
+
+  int get_width() { return it_.get_width(); }
+  void fill(Color c) { it_.fill(c); }
+  void get_text_bounds(int x, int y, const char *t, Font *f, TextAlign a, int *x1, int *y1, int *w, int *h) {
+    it_.get_text_bounds(x, y, t, f, a, x1, y1, w, h);
+  }
+  void print(int x, int y, Font *f, Color c, TextAlign a, const char *t, Color bg = Color::BLACK) {
+    it_.print(x + dx, y, f, c, a, t, bg);
+  }
+  void print(int x, int y, Font *f, Color c, const char *t, Color bg = Color::BLACK) {
+    it_.print(x + dx, y, f, c, TextAlign::TOP_LEFT, t, bg);
+  }
+  template<typename... Args>
+  void printf(int x, int y, Font *f, Color c, Color bg, TextAlign a, const char *format, Args... args) {
+    it_.printf(x + dx, y, f, c, bg, a, format, args...);
+  }
+  template<typename... Args>
+  void printf(int x, int y, Font *f, Color c, TextAlign a, const char *format, Args... args) {
+    it_.printf(x + dx, y, f, c, a, format, args...);
+  }
+  void strftime(int x, int y, Font *f, Color c, Color bg, TextAlign a, const char *format, esphome::ESPTime time) {
+    it_.strftime(x + dx, y, f, c, bg, a, format, time);
+  }
+  void filled_rectangle(int x, int y, int w, int h, Color c) { it_.filled_rectangle(x + dx, y, w, h, c); }
+  void rectangle(int x, int y, int w, int h, Color c) { it_.rectangle(x + dx, y, w, h, c); }
+  void horizontal_line(int x, int y, int w, Color c) { it_.horizontal_line(x + dx, y, w, c); }
+  void vertical_line(int x, int y, int h, Color c) { it_.vertical_line(x + dx, y, h, c); }
+
+ private:
+  Display &it_;
+};
 
 struct Theme {
   Font *small, *normal, *big, *icons, *icons_big;
@@ -45,7 +83,7 @@ static const Color STALE(0xFFB020);  // states that Home Assistant has not confi
 static constexpr uint32_t COLORS[State::COLOR_COUNT] = {0xFF4040, 0xFF8A30, 0xFFD23A, 0x7ADB4A, 0x35D6A0,
                                                         0x40C8F0, 0x5A8CFF, 0xA56BFF, 0xFF6BC0};
 
-inline int text_width(Display &it, Font *f, const std::string &t) {
+inline int text_width(Canvas &it, Font *f, const std::string &t) {
   int x, y, w, h;
   it.get_text_bounds(0, 0, t.c_str(), f, TextAlign::TOP_LEFT, &x, &y, &w, &h);
   return w;
@@ -54,8 +92,11 @@ inline int text_width(Display &it, Font *f, const std::string &t) {
 // Color of a state: amber while it may be out of date
 inline Color state_color(const State &s, Color fresh) { return s.link == Link::Ready ? fresh : STALE; }
 
+// The row the selection bar covers most; while the bar moves, that one looks selected
+inline int bar_row(const Pose &p) { return int(p.bar + 0.5f); }
+
 // Shorten text until it fits max_w pixels without cutting UTF-8 characters
-inline std::string fit(Display &it, Font *f, const std::string &t, int max_w) {
+inline std::string fit(Canvas &it, Font *f, const std::string &t, int max_w) {
   std::string r = t;
   while (!r.empty() && text_width(it, f, r) > max_w) {
     r.pop_back();
@@ -65,7 +106,7 @@ inline std::string fit(Display &it, Font *f, const std::string &t, int max_w) {
 }
 
 // Wrap text at spaces into lines of at most max_w pixels
-inline std::vector<std::string> wrap(Display &it, Font *f, const std::string &t, int max_w) {
+inline std::vector<std::string> wrap(Canvas &it, Font *f, const std::string &t, int max_w) {
   std::vector<std::string> lines;
   std::string line, word;
   for (size_t i = 0; i <= t.size(); i++) {
@@ -93,14 +134,14 @@ inline std::string mmss(float sec) {
   return b;
 }
 
-inline void bar(Display &it, const Theme &t, int x, int y, int w, int h, float frac) {
+inline void bar(Canvas &it, const Theme &t, int x, int y, int w, int h, float frac) {
   frac = frac < 0 ? 0 : (frac > 1 ? 1 : frac);
   it.filled_rectangle(x, y, w, h, TRACK);
   if (frac > 0) it.filled_rectangle(x, y, int(w * frac), h, t.accent);
 }
 
 // Input line with text cursor and an optional grey suggestion after the cursor
-inline void input_line(Display &it, const Theme &t, Font *f, int x, int y, int h, const State &s,
+inline void input_line(Canvas &it, const Theme &t, Font *f, int x, int y, int h, const State &s,
                        const std::string &suggestion = "") {
   it.print(x, y, f, t.text, s.input.c_str());
   int cx = x + (s.caret > 0 ? text_width(it, f, s.input.substr(0, s.caret)) : 0);
@@ -109,7 +150,7 @@ inline void input_line(Display &it, const Theme &t, Font *f, int x, int y, int h
 }
 
 // Arrow as printed on the keys: d is one of ^ v < >
-inline void arrow(Display &it, char d, int x, int y, Color c) {
+inline void arrow(Canvas &it, char d, int x, int y, Color c) {
   for (int i = 0; i < 4; i++) {
     if (d == '^') it.horizontal_line(x + 3 - i, y + 5 + i, 1 + 2 * i, c);
     if (d == 'v') it.horizontal_line(x + i, y + 5 + i, 7 - 2 * i, c);
@@ -124,7 +165,7 @@ struct Hint {
   const char *s = "";  // Arrows: ^ v < >
 };
 
-inline void hints(Display &it, const Theme &t, std::initializer_list<Hint> parts) {
+inline void hints(Canvas &it, const Theme &t, std::initializer_list<Hint> parts) {
   auto width = [&](const Hint &h) {
     return h.kind == Hint::Arrows ? 9 * (int) strlen(h.s) : h.kind == Hint::Space ? 13
            : text_width(it, t.small, h.s) + (h.kind == Hint::Text ? 8 : 3);
@@ -159,7 +200,7 @@ inline const char *space_label(const Favorite &f) {
 }
 
 // The keys that work now; follows the layer, so a held or tapped modifier changes the line
-inline void draw_hints(Display &it, const State &s, const Theme &t) {
+inline void draw_hints(Canvas &it, const State &s, const Theme &t) {
   using H = Hint;
   const Layer layer = s.layer();
   const H ok{H::Key, "ok"}, space{H::Space}, esc{H::Fn, "esc"}, ud{H::Arrows, "^v"}, lr{H::Arrows, "<>"};
@@ -234,7 +275,7 @@ inline void draw_hints(Display &it, const State &s, const Theme &t) {
 }
 
 // Layer that is on top now, looks like the print on the keys
-inline void draw_layer(Display &it, const State &s, const Theme &t, int x) {
+inline void draw_layer(Canvas &it, const State &s, const Theme &t, int x) {
   struct Look { const char *name; Color bg, fg; };
   const Look looks[] = {{"fn", KEY_FN, Color::BLACK}, {"abc", t.text, Color::BLACK}, {"Aa", KEY_SHIFT, t.text},
                         {"ctrl", KEY_GREY, Color::BLACK}, {"opt", KEY_OPT, Color::BLACK}, {"alt", KEY_GREY, Color::BLACK}};
@@ -244,16 +285,17 @@ inline void draw_layer(Display &it, const State &s, const Theme &t, int x) {
 }
 
 // Tabs on the left (Favorites, Search, Assist, Music, Keyboard); layer, Home Assistant, Wi-Fi, battery, time on the right
-inline void draw_status_bar(Display &it, const State &s, const Theme &t, const Status &st) {
+inline void draw_status_bar(Canvas &it, const State &s, const Theme &t, const Status &st, const Pose &p) {
   const int W = it.get_width();
   it.filled_rectangle(0, 0, W, 18, t.bar);
   static const uint32_t icons[] = {0xF04CE, 0xF0349, 0xF167A, 0xF075A, 0xF030C};
-  int active = s.bluetooth_typing() ? 4 : s.tab_index();
+  const int active = int(p.tab + 0.5f);
+  it.filled_rectangle(2 + int(p.tab * 18 + 0.5f), 1, 16, 16, t.accent);  // the marker slides to the new tab
   for (int i = 0; i < 5; i++) {
     int tx = 2 + i * 18;
     bool talk = i == 2 && s.voice == Voice::Listening;  // the Assist tab turns green while listening, like Opt
     Color bg = talk ? KEY_OPT : (i == active ? t.accent : t.bar);
-    if (talk || i == active) it.filled_rectangle(tx, 1, 16, 16, bg);
+    if (talk) it.filled_rectangle(tx, 1, 16, 16, bg);
     Color fg = i == active || talk ? Color::BLACK : t.dim;
     it.print(tx, 1, t.icons, fg, utf8(icons[i]).c_str(), bg);
   }
@@ -282,14 +324,16 @@ inline void draw_status_bar(Display &it, const State &s, const Theme &t, const S
 }
 
 // Up to three favorites side by side with equal gaps, the name in up to two lines
-inline void draw_tiles(Display &it, const State &s, const Theme &t) {
+inline void draw_tiles(Canvas &it, const State &s, const Theme &t, const Pose &p) {
   const int n = s.favorites.size(), w = n == 1 ? 160 : n == 2 ? 100 : 78, h = HINT - TOP - 2;
+  auto left = [&](int i) { return (it.get_width() - n * w) * (i + 1) / (n + 1) + i * w; };
+  const int from = int(p.bar);
+  it.filled_rectangle(left(from) + int((p.bar - from) * (left(from + 1) - left(from)) + 0.5f), TOP - 1, w, h, t.bar);
   for (int i = 0; i < n; i++) {
     const auto &f = s.favorites[i];
-    const int x = (it.get_width() - n * w) * (i + 1) / (n + 1) + i * w, cx = x + w / 2;
-    bool sel = i == s.cursor, on = is_active(f.state);
+    const int x = left(i), cx = x + w / 2;
+    bool sel = i == bar_row(p), on = is_active(f.state);
     Color bg = sel ? t.bar : Color::BLACK;
-    if (sel) it.filled_rectangle(x, TOP - 1, w, h, t.bar);
     it.printf(x + 5, TOP, t.normal, t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);
     it.print(cx, TOP + 5, t.icons_big, on ? t.accent : t.dim, TextAlign::TOP_CENTER, icon_for(f).c_str(), bg);
     auto lines = wrap(it, t.small, f.name, w - 6);
@@ -303,7 +347,7 @@ inline void draw_tiles(Display &it, const State &s, const Theme &t) {
   }
 }
 
-inline void draw_favorites(Display &it, const State &s, const Theme &t) {
+inline void draw_favorites(Canvas &it, const State &s, const Theme &t, const Pose &p) {
   const int W = it.get_width();
   if (s.favorites.empty()) {
     it.print(W / 2, 55, t.normal, t.dim, TextAlign::CENTER, tr("No favorites", "Keine Favoriten"));
@@ -312,13 +356,13 @@ inline void draw_favorites(Display &it, const State &s, const Theme &t) {
                                  : tr("Waiting for Home Assistant ...", "Warte auf Home Assistant ..."));
     return;
   }
-  if (s.tiles()) return draw_tiles(it, s, t);
+  if (s.tiles()) return draw_tiles(it, s, t, p);
+  it.filled_rectangle(0, TOP - 1 + int(p.bar * LINE + 0.5f), W, LINE, t.bar);
   for (int i = 0; i < (int) s.favorites.size(); i++) {
     const auto &f = s.favorites[i];
     int y = TOP - 1 + i * LINE;
-    bool sel = i == s.cursor, on = is_active(f.state);
+    bool sel = i == bar_row(p), on = is_active(f.state);
     Color bg = sel ? t.bar : Color::BLACK;  // anti-aliasing blends with the background
-    if (sel) it.filled_rectangle(0, y, W, LINE, t.bar);
     it.printf(4, y, t.normal, t.text, bg, TextAlign::TOP_LEFT, "%d", i + 1);  // white like the key
     it.print(18, y + 1, t.icons, on ? t.accent : t.dim, icon_for(f).c_str(), bg);
     std::string text = fit(it, t.small, f.text, W / 2);
@@ -329,7 +373,7 @@ inline void draw_favorites(Display &it, const State &s, const Theme &t) {
 }
 
 // Title, progress and volume of a player; volume < 0: unknown
-inline void draw_player(Display &it, const State &s, const Theme &t, uint32_t now_ms, float volume) {
+inline void draw_player(Canvas &it, const State &s, const Theme &t, uint32_t now_ms, float volume) {
   const int W = it.get_width();
   const auto &np = s.np;
   bool playing = np.state == "playing";
@@ -350,16 +394,16 @@ inline void draw_player(Display &it, const State &s, const Theme &t, uint32_t no
 }
 
 // Light with color or color temperature: one row for each value
-inline void draw_light_rows(Display &it, const State &s, const Theme &t) {
+inline void draw_light_rows(Canvas &it, const State &s, const Theme &t, const Pose &p) {
   const int W = it.get_width();
   const Favorite &f = s.detail;
   const auto rows = s.rows();
   char value[16];
+  it.filled_rectangle(0, 46 + int(p.bar * 23 + 0.5f), W, 22, t.bar);
   for (size_t i = 0; i < rows.size(); i++) {
     int y = 46 + i * 23;
-    bool sel = rows[i] == s.selected_row();
+    bool sel = (int) i == bar_row(p);
     Color bg = sel ? t.bar : Color::BLACK, fg = sel ? t.text : t.dim;
-    if (sel) it.filled_rectangle(0, y, W, 22, t.bar);
     const char *names[] = {tr("Brightness", "Helligkeit"), tr("Color", "Farbe"), tr("White", "Weißton")};
     it.print(6, y + 4, t.small, fg, names[(int) rows[i]], bg);
     if (rows[i] == State::Row::Color) {
@@ -379,7 +423,7 @@ inline void draw_light_rows(Display &it, const State &s, const Theme &t) {
   }
 }
 
-inline void draw_control(Display &it, const State &s, const Theme &t, uint32_t now_ms) {
+inline void draw_control(Canvas &it, const State &s, const Theme &t, uint32_t now_ms, const Pose &p) {
   const int W = it.get_width();
   const Favorite *f = s.selected();
   if (f == nullptr) return;
@@ -392,7 +436,7 @@ inline void draw_control(Display &it, const State &s, const Theme &t, uint32_t n
   if (media) {
     draw_player(it, s, t, now_ms, f->level < 0 ? -1 : f->level / 100.0f);
   } else if (rows) {
-    draw_light_rows(it, s, t);
+    draw_light_rows(it, s, t, p);
   } else if (d == "climate") {
     it.printf(W / 2, TOP + 26, t.big, state_color(s, t.text), TextAlign::TOP_CENTER, "%.1f °C", f->level);
     it.printf(W / 2, TOP + 62, t.small, t.dim, TextAlign::TOP_CENTER, tr("Target · now %s", "Soll · Ist %s"), f->text.c_str());
@@ -404,7 +448,7 @@ inline void draw_control(Display &it, const State &s, const Theme &t, uint32_t n
   }
 }
 
-inline void draw_music(Display &it, const State &s, const Theme &t, uint32_t now_ms) {
+inline void draw_music(Canvas &it, const State &s, const Theme &t, uint32_t now_ms, const Pose &p) {
   const int W = it.get_width();
   if (s.players.empty()) {
     it.print(W / 2, 55, t.normal, t.dim, TextAlign::CENTER, tr("No players", "Keine Player"));
@@ -415,11 +459,11 @@ inline void draw_music(Display &it, const State &s, const Theme &t, uint32_t now
   if (s.player_list) {
     const int rows = State::ROWS;
     int first = (int(s.list_cursor) / rows) * rows;
+    it.filled_rectangle(0, TOP - 1 + int(p.bar * LINE + 0.5f), W, LINE, t.bar);
     for (int i = first; i < first + rows && i < (int) s.players.size(); i++) {
       int y = TOP - 1 + (i - first) * LINE;
-      bool sel = i == (int) s.list_cursor;
+      bool sel = i - first == bar_row(p);
       Color bg = sel ? t.bar : Color::BLACK;
-      if (sel) it.filled_rectangle(0, y, W, LINE, t.bar);
       it.print(4, y + 1, t.icons, i == (int) s.player ? t.accent : t.dim, speaker.c_str(), bg);
       it.print(24, y, t.normal, sel ? t.text : t.dim, fit(it, t.normal, s.players[i].name, W - 28).c_str(), bg);
     }
@@ -440,7 +484,7 @@ inline void draw_music(Display &it, const State &s, const Theme &t, uint32_t now
 
 // History (newest entry at the bottom), the phase above it if active, the input field and the hints at the bottom.
 // Clamps chat_scroll to what can be scrolled, hence State is not const.
-inline void draw_assist(Display &it, State &s, const Theme &t) {
+inline void draw_assist(Canvas &it, State &s, const Theme &t) {
   const int W = it.get_width(), bottom = 99, lh = 14;
   const char *phase[] = {"", tr("Listening ...", "Zuhören ..."), tr("Thinking ...", "Verstehen ..."),
                          tr("Answering ...", "Antwort ..."), tr("Error", "Fehler")};
@@ -466,7 +510,7 @@ inline void draw_assist(Display &it, State &s, const Theme &t) {
   input_line(it, t, t.small, 4, bottom + 3, 14, s);
 }
 
-inline void draw_search(Display &it, const State &s, const Theme &t) {
+inline void draw_search(Canvas &it, const State &s, const Theme &t, const Pose &p) {
   const int W = it.get_width();
   input_line(it, t, t.normal, 4, TOP, 16, s, s.suggestion);
   it.horizontal_line(0, TOP + 21, W, t.bar);  // as in Assist
@@ -481,12 +525,12 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
   // Four matches, the selected one stays visible; domain on the right
   const int rows = 4, rl = 18, y0 = TOP + 26;
   int first = s.hit_cursor < (size_t) rows ? 0 : (int) s.hit_cursor - rows + 1;
+  it.filled_rectangle(0, y0 - 1 + int(p.bar * rl + 0.5f), W, rl, t.bar);
   for (int i = first; i < first + rows && i < (int) s.hits.size(); i++) {
     const auto &e = s.hits[i];
     int y = y0 + (i - first) * rl;
-    bool sel = i == (int) s.hit_cursor;
+    bool sel = i - first == bar_row(p);
     Color bg = sel ? t.bar : Color::BLACK;
-    if (sel) it.filled_rectangle(0, y - 1, W, rl, t.bar);
     it.print(4, y + 1, t.icons, sel ? t.accent : t.dim, icon_for(e).c_str(), bg);
     std::string type = domain_label(domain_of(e.entity));
     it.print(W - 4, y + 2, t.small, t.dim, TextAlign::TOP_RIGHT, type.c_str(), bg);
@@ -496,7 +540,7 @@ inline void draw_search(Display &it, const State &s, const Theme &t) {
 }
 
 // Start of the Bluetooth keyboard
-inline void draw_keyboard_tab(Display &it, const Theme &t) {
+inline void draw_keyboard_tab(Canvas &it, const Theme &t) {
   const int W = it.get_width();
   it.print(W / 2, TOP + 4, t.icons_big, t.accent, TextAlign::TOP_CENTER, utf8(0xF030C).c_str());
   it.print(W / 2, TOP + 47, t.normal, t.text, TextAlign::TOP_CENTER, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
@@ -505,7 +549,7 @@ inline void draw_keyboard_tab(Display &it, const Theme &t) {
 }
 
 // Remote for an Apple TV
-inline void draw_tv(Display &it, const State &s, const Theme &t) {
+inline void draw_tv(Canvas &it, const State &s, const Theme &t) {
   const int W = it.get_width(), cx = W / 2, cy = 80;
   if (s.tv >= s.tvs.size()) return;
   it.print(4, TOP + 1, t.icons, t.accent, utf8(0xF0502).c_str());
@@ -523,7 +567,7 @@ inline void draw_tv(Display &it, const State &s, const Theme &t) {
 }
 
 // Text for a field that is open on a TV
-inline void draw_text(Display &it, const State &s, const Theme &t) {
+inline void draw_text(Canvas &it, const State &s, const Theme &t) {
   const int W = it.get_width();
   bool open = !s.field_entity.empty();
   it.print(4, TOP + 2, t.icons, open ? t.accent : t.dim, utf8(0xF0502).c_str());
@@ -545,7 +589,7 @@ inline void draw_text(Display &it, const State &s, const Theme &t) {
 }
 
 // Bluetooth keyboard. The typed text is not shown: it may be a password.
-inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
+inline void draw_keyboard(Canvas &it, const State &s, const Theme &t) {
   const int W = it.get_width();
   auto center = [&](int y, Font *f, Color c, const char *text) { it.print(W / 2, y, f, c, TextAlign::TOP_CENTER, text); };
   center(TOP + 2, t.normal, t.accent, tr("Bluetooth keyboard", "Bluetooth-Tastatur"));
@@ -566,21 +610,29 @@ inline void draw_keyboard(Display &it, const State &s, const Theme &t) {
   hints(it, t, {{Hint::Key, "G0"}, {Hint::Text, tr("ends the keyboard", "beendet die Tastatur")}});
 }
 
-inline void draw(Display &it, State &s, const Theme &t, const Status &st, uint32_t now_ms) {
+inline void draw(Display &display, State &s, const Theme &t, const Status &st, uint32_t now_ms, const Pose &p) {
+  Canvas it(display);
   it.fill(Color::BLACK);
-  draw_status_bar(it, s, t, st);
+  draw_status_bar(it, s, t, st, p);
   if (s.keyboard != Keyboard::Off) return draw_keyboard(it, s, t);
+  it.dx = p.slide;
   switch (s.view) {
-    case View::Favorites: draw_favorites(it, s, t); break;
-    case View::Control: draw_control(it, s, t, now_ms); break;
-    case View::Music: draw_music(it, s, t, now_ms); break;
+    case View::Favorites: draw_favorites(it, s, t, p); break;
+    case View::Control: draw_control(it, s, t, now_ms, p); break;
+    case View::Music: draw_music(it, s, t, now_ms, p); break;
     case View::Assist: draw_assist(it, s, t); break;
-    case View::Search: draw_search(it, s, t); break;
+    case View::Search: draw_search(it, s, t, p); break;
     case View::Keyboard: draw_keyboard_tab(it, t); break;
     case View::Tv: draw_tv(it, s, t); break;
     case View::Text: draw_text(it, s, t); break;
   }
+  it.dx = 0;
   draw_hints(it, s, t);
+}
+
+// Without movement, e.g. for the screenshots
+inline void draw(Display &display, State &s, const Theme &t, const Status &st, uint32_t now_ms) {
+  draw(display, s, t, st, now_ms, Motion::rest(s));
 }
 
 }  // namespace ui

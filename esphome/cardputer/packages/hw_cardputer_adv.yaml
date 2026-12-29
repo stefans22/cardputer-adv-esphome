@@ -64,6 +64,8 @@ display:
       offset_width: 52
       offset_height: 40
     rotation: 90
+    data_rate: 40MHz  # as in M5GFX for the Adv; the default of 10 MHz takes 52 ms for a frame, this 13 ms
+    buffer_size: 34%  # a third (21.6 KB): 3 drawing passes for a frame instead of 5 with the default quarter
     update_interval: never
 
 # Keyboard: TCA8418, wired as 7 rows x 8 columns; characters are decoded in ui_state.h.

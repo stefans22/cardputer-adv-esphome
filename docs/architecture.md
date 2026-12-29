@@ -27,6 +27,7 @@ esphome/                           firmware configuration
     bluetooth_keyboard.yaml        Bluetooth keyboard: start, end, key wiring
   cardputer/include/
     ui_state.h                     state machine, keyboard layout, languages; no ESPHome dependency (host tests)
+    ui_motion.h                    movement of selection bar, tab marker and content
     ui_draw.h                      layout of all views (240 × 135 px)
     hid_keys.h                     keys to HID key codes (US layout); no ESPHome dependency (host tests)
   cardputer/components/media_url_rewrite/  front media player that can rewrite stream URLs (ADR 0007)
@@ -54,6 +55,10 @@ copy of `cardputer-remote.yaml` that uses the working tree instead. `audio.yaml`
 - **Display:** `update_interval: never`; redrawn after keys, after data from HA, every 30 s (clock) and every second
   while a player is shown during playback. The lambda gathers fonts, colors and status values and calls `ui::draw`.
   Fonts use 4 bits per pixel (anti-aliasing); text on grey areas passes that background color.
+- **Movement:** the selection bar glides to its new row in 120 ms, the tab marker in 160 ms while the content follows by
+  24 px (`include/ui_motion.h`, host-tested). The `animation` script draws only while something moves. No movement
+  while audio runs, for a Bluetooth keyboard or with the display off. A frame is drawn in three passes, so all of them
+  use the same `ui::Pose`; only `Motion::tick` reads the time.
 - **Motion:** the BMI270 (I²C 0x69) is polled every 100 ms; movement turns the display on. Its interrupt pins are
   not connected (schematic), so only the keyboard and G0 could wake the device from deep sleep.
 - **Languages:** `ui::tr(en, de)` picks the text for the `language` substitution, set once at boot. The same value

@@ -122,6 +122,15 @@ Findings from building and testing each stage on the device, with ESPHome 2026.1
 - Fix: a hardware reset before sleeping puts the ST7789 into sleep-in; reset and chip select are held high during
   sleep. The mipi_spi component has no public sleep command in 2026.11.
 
+## Movement
+
+- Without `data_rate` the display bus runs at 10 MHz: 52 ms for a full frame (calculated). M5GFX uses 40 MHz for the
+  Adv: 13 ms.
+- Without PSRAM `mipi_spi` picks a quarter as buffer. 135 rows do not divide by four, so the lambda ran five times for a
+  frame. `buffer_size: 34%` gives a third, exactly three passes, for 5.4 KB more RAM.
+- With `auto_clear_enabled` (default with a lambda) every pass was cleared twice, by the driver and by the lambda.
+- The log shows the measured time per frame after each movement ("Movement: ... ms for a frame", level DEBUG).
+
 ## Search in Home Assistant
 
 - The target selector already mixes entities, devices, areas and labels. Its newer versions have their own "exclude", which

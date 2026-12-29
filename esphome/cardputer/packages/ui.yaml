@@ -14,6 +14,7 @@ esphome:
   # Paths are relative to this file, so they also work when ESPHome loads the package from GitHub (ADR 0011)
   includes:
     - ../../cardputer/include/ui_state.h
+    - ../../cardputer/include/ui_motion.h
     - ../../cardputer/include/ui_draw.h
     - ../../cardputer/include/hid_keys.h
     - ../../cardputer/include/rtc_store.h
@@ -270,8 +271,31 @@ interval:
           then:
             - component.update: screen
 
+script:
+  # Draws the frames of a movement (include/ui_motion.h), started by the display lambda. Runs only until the parts have
+  # arrived, at most 160 ms after a key; the delay lets the main loop work between two frames.
+  - id: animation
+    mode: single
+    then:
+      - delay: 1ms
+      - while:
+          condition:
+            lambda: return ui::motion().active();
+          then:
+            - lambda: |-
+                static uint32_t start = 0, frames = 0;
+                if (frames++ == 0) start = millis();
+                ui::motion().tick(ui::state(), millis());
+                id(screen).update();
+                if (!ui::motion().active()) {  // about 30 ms for a frame is fine
+                  ESP_LOGD("ui", "Movement: %u ms for a frame", (unsigned) ((millis() - start) / frames));
+                  frames = 0;
+                }
+            - delay: 1ms
+
 display:
   - id: !extend screen  # extends the display from hw_cardputer_adv.yaml; layout in include/ui_draw.h
+    auto_clear_enabled: false  # the lambda fills the background itself
     lambda: |-
       if (id(battery_empty_msg)) {
         it.fill(Color::BLACK);
@@ -291,4 +315,11 @@ display:
       ui::Status status{now.is_valid(), now, id(battery_level).has_state(), id(battery_level).state,
                         id(wifi_rssi).has_state() ? id(wifi_rssi).state : -100.0f,
                         wifi::global_wifi_component->is_connected()};
-      ui::draw(it, ui::state(), theme, status, millis());
+      // No movement while audio runs (it needs the time and the RAM), for a Bluetooth keyboard or in the dark
+      auto &s = ui::state();
+      bool animate = id(backlight).current_values.is_on() && s.keyboard == ui::Keyboard::Off &&
+                     (s.voice == ui::Voice::Idle || s.voice == ui::Voice::Error) &&
+                     id(mp_speaker).state != media_player::MEDIA_PLAYER_STATE_PLAYING;
+      ui::Pose pose = ui::motion().pose(s, animate);
+      ui::draw(it, s, theme, status, millis(), pose);
+      if (ui::motion().active() && !id(animation).is_running()) id(animation).execute();
