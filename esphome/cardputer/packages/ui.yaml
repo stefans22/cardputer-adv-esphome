@@ -36,18 +36,18 @@ esphome:
 
 font:
   - id: font_small
-    file: gfonts://Roboto
-    size: 12
+    file: gfonts://Inter
+    size: 11
     bpp: 4  # anti-aliasing (16 grey levels); costs flash, not RAM
     glyphs: &glyphs " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~äöüÄÖÜß°·–„“éèêàáâçñ"
   - id: font_normal
-    file: gfonts://Roboto
-    size: 16
+    file: gfonts://Inter
+    size: 15
     bpp: 4
     glyphs: *glyphs
   - id: font_big
-    file: gfonts://Roboto
-    size: 30
+    file: gfonts://Inter
+    size: 28
     bpp: 4
     glyphs: "0123456789,.-% °C"
   # MDI subset; must match the ICONS table in include/ui_state.h

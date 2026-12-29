@@ -1,6 +1,6 @@
 """Renders README screenshots with the real drawing code (include/ui_draw.h) and the firmware's fonts.
 
-Run inside `nix develop` after one `./scripts/check.sh --compile` (that downloads Roboto into esphome/.esphome):
+Run inside `nix develop` after one `./scripts/check.sh --compile` (that downloads Inter into esphome/.esphome):
     python3 tools/screenshots/render.py
 Writes the SCREENS to docs/images/*.png at 3x scale. Glyphs are rasterized like ESPHome does it
 (FreeType, 4 bits per pixel, blended with the background color given to print()).

@@ -51,7 +51,7 @@ MIT, see [LICENSE](LICENSE).
 
 Third-party material is not part of this repository but used at build time or as a reference:
 
-- [Roboto](https://fonts.google.com/specimen/Roboto) font (Apache 2.0) and
+- [Inter](https://fonts.google.com/specimen/Inter) font (OFL 1.1) and
   [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0), downloaded by ESPHome when building.
 - The keyboard layout table follows the [cardputer-adv-keyboard](https://crates.io/crates/cardputer-adv-keyboard)
   crate (MIT or Apache 2.0); audio pins and codec settings follow
