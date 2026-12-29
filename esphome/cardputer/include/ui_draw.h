@@ -226,7 +226,7 @@ inline void draw_hints(Canvas &it, const State &s, const Theme &t) {
       if (d == "media_player")
         hints(it, t, {lr, {H::Text, tr("volume", "laut")}, space, sp, {H::Key, "[ ]"}, {H::Text, tr("track", "Titel")}, esc, back});
       else if (s.rows().size() > 1)
-        hints(it, t, {{H::Key, s.selected_row() == State::Row::Color ? "1-9" : "0-9"}, lr, value, ud, rows, space, sp, esc, back});
+        hints(it, t, {{H::Key, s.selected_row() == State::Row::Color ? "1-9" : "0-9"}, lr, {H::Text, ""}, ud, rows, space, sp, esc, back});
       else if (d == "climate")
         hints(it, t, {lr, value, space, sp, esc, back});
       else if (d == "light" || d == "cover" || d == "fan")
